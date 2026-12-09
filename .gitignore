@@ -1,0 +1,22 @@
+# Host / Makefile output
+/build/
+*.o
+*.a
+*.exe
+*.out
+
+# Arduino IDE
+*.hex
+*.elf
+*.bin
+*.map
+*.lst
+*.d
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
