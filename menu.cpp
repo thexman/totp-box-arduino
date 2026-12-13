@@ -102,7 +102,6 @@ MenuController::MenuController(RtcClock& rtcClock, Gps& gps, Display& display, S
 bool MenuController::begin() {
   seedDefaultAccountIfEmpty();
   enterMenu(rootItems, rootCount);
-  gps_.listen();
   return true;
 }
 
@@ -146,8 +145,13 @@ void MenuController::update() {
       break;
     case Mode::GpsView:
       handleGpsViewButtons();
-      if (mode_ == Mode::GpsView && (millis() - lastGpsDrawMs_) >= 1000) {
-        drawGpsView();
+      if (mode_ == Mode::GpsView) {
+        const bool waiting = gps_.getLastMessage()[0] == '\0';
+        if (gps_.rmcSeq() != lastGpsRmcSeq_ ||
+            (waiting && (millis() - lastGpsDrawMs_) >= 500)) {
+          drawGpsView();
+        }
+        handleGpsViewButtons();
       }
       break;
     case Mode::RtcView:
@@ -178,7 +182,7 @@ void MenuController::enterMenu(const Item* items, uint8_t count) {
 void MenuController::leaveToMenu() {
   scanner_.stop();
   scanner_.clear();
-  gps_.listen();
+  gps_.stop();
   enterMenu(rootItems, rootCount);
 }
 
@@ -298,6 +302,7 @@ void MenuController::drawConfirmErase() {
 
 void MenuController::drawGpsView() {
   lastGpsDrawMs_ = millis();
+  lastGpsRmcSeq_ = gps_.rmcSeq();
   const char* msg = gps_.getLastMessage();
   static const uint8_t gpsRowY[] = {0, 16, 32, 48};
   static const size_t row0NmeaChars = 20;
@@ -479,6 +484,8 @@ void MenuController::handleGpsViewButtons() {
   switch (id) {
     case Buttons::ButtonId::Left:
     case Buttons::ButtonId::Star:
+    case Buttons::ButtonId::C:
+      gps_.stop();
       enterMenu(settingsItems, settingsCount);
       break;
     default:
@@ -755,6 +762,35 @@ bool MenuController::applySetTime() {
   return rtcClock_.setUnixTime(unixTime);
 }
 
+void MenuController::syncRtcFromGps() {
+  drawTwoLines(F("GPS wait"), F("Left=cancel"));
+  gps_.listen();
+  uint32_t start = millis();
+  bool cancelled = false;
+  while (!gps_.isTimeValid()) {
+    gps_.update();
+    buttons_.update();
+    Buttons::ButtonId id = buttons_.getPressedButton();
+    if (id == Buttons::ButtonId::Left || id == Buttons::ButtonId::Star) {
+      cancelled = true;
+      break;
+    }
+    if ((int32_t)(millis() - start) >= 5000) {
+      break;
+    }
+  }
+  if (cancelled) {
+    showStatus(F("Cancelled"));
+  } else if (!gps_.isTimeValid()) {
+    showStatus(F("No GPS fix"));
+  } else if (!rtcClock_.setUnixTime(gps_.getUnixTime())) {
+    showStatus(F("RTC write fail"));
+  } else {
+    showStatus(F("Clock updated"));
+  }
+  gps_.stop();
+}
+
 void MenuController::enterAction(Action action) {
   switch (action) {
     case Action::OpenAccounts:
@@ -767,13 +803,7 @@ void MenuController::enterAction(Action action) {
       enterMenu(settingsItems, settingsCount);
       break;
     case Action::UpdateClock:
-      if (!gps_.isTimeValid()) {
-        showStatus(F("No GPS fix"));
-      } else if (!rtcClock_.setUnixTime(gps_.getUnixTime())) {
-        showStatus(F("RTC write fail"));
-      } else {
-        showStatus(F("Clock updated"));
-      }
+      syncRtcFromGps();
       break;
     case Action::SetTimeManual:
       enterSetTime();
@@ -828,6 +858,7 @@ void MenuController::enterAddAccount() {
 
 void MenuController::enterGpsView() {
   mode_ = Mode::GpsView;
+  lastGpsRmcSeq_ = 0xFF;
   gps_.listen();
   drawGpsView();
 }

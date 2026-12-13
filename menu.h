@@ -87,6 +87,7 @@ class MenuController : public Module {
   uint32_t lastTotpCounter_ = 0xFFFFFFFFu;
   char lastCodeText_[12];
   uint32_t lastGpsDrawMs_ = 0;
+  uint8_t lastGpsRmcSeq_ = 0;
   char setTimeDigits_[15];
   uint8_t setTimePos_ = 0;
 #ifdef VIEW_ICONS
@@ -133,6 +134,7 @@ class MenuController : public Module {
   void handleIconGalleryButtons();
 #endif
   void enterAction(Action action);
+  void syncRtcFromGps();
   void enterMenu(const Item* items, uint8_t count);
   void enterAccounts();
   void enterAddAccount();

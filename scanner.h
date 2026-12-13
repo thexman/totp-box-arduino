@@ -28,9 +28,9 @@ class Scanner : public Module {
   const char* getText() const;
   size_t getLength() const;
   void clear();
-  // Add-account screen: listen on SoftSerial and run continuous scan (light on).
+  // Add-account: open UART, listen, continuous scan (light on).
   void listen();
-  // Leave add-account: command-idle (light off). Safe to call when already idle.
+  // Idle command if the module was inited, then drop SoftSerial IRQs.
   void stop();
 
  private:

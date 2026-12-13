@@ -23,9 +23,7 @@ Scanner::Scanner() : scannerPort(rxPin, txPin) {}
 
 bool Scanner::begin() {
   scannerPort.begin(baud);
-#ifdef SCANNER_DEBUG
-  Serial.println(F("scanner: TX->D6 RX->D5 9600"));
-#endif
+  scannerPort.stopListening();
   return true;
 }
 
@@ -273,14 +271,13 @@ void Scanner::listen() {
 }
 
 void Scanner::stop() {
-  if (!ready_) {
-    return;
+  if (ready_) {
+    if (!scannerPort.isListening()) {
+      scannerPort.listen();
+    }
+    sendIdleMode();
   }
-  bool wasListening = scannerPort.isListening();
-  if (!wasListening) {
-    scannerPort.listen();
-  }
-  sendIdleMode();
+  scannerPort.stopListening();
   clear();
 #ifdef SCANNER_DEBUG
   Serial.println(F("sc: scan off"));

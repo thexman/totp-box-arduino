@@ -27,9 +27,9 @@ static void pollWhileBusy() {
 static Module* const modules[] = {
     &rtcClock,
     &display,
+    &buttons,
     &gps,
     &scanner,
-    &buttons,
     &menu,
 };
 static const uint8_t moduleCount = sizeof(modules) / sizeof(modules[0]);

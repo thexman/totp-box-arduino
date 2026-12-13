@@ -30,8 +30,12 @@ class Gps : public Module {
   uint64_t getUnixTime() const;
   // Latest complete NMEA sentence, or empty when none yet.
   const char* getLastMessage() const;
-  // Make this SoftSerial port the active listener (Uno can listen to one).
+  // Increments each time lastMessage_ is replaced.
+  uint8_t rmcSeq() const;
+  // Listen on the GPS SoftSerial (begin() already opened the port).
   void listen();
+  // Stop listening so the GPS pin-change IRQ is idle.
+  void stop();
 
  private:
   SoftwareSerial gpsPort;  // NOLINT(readability-identifier-naming)
@@ -40,6 +44,7 @@ class Gps : public Module {
   char lastMessage_[84];
   size_t lineLen_ = 0;
   bool timeValid_ = false;
+  uint8_t rmcSeq_ = 0;
   uint64_t unixTime_ = 0;
 
   void parseRmc(const char* text);

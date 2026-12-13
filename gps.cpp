@@ -117,7 +117,11 @@ void Gps::parseRmc(const char* text) {
 }
 
 bool Gps::begin() {
+  lastMessage_[0] = '\0';
+  lineLen_ = 0;
+  timeValid_ = false;
   gpsPort.begin(baud);
+  gpsPort.stopListening();
   return true;
 }
 
@@ -125,7 +129,9 @@ void Gps::update() {
   if (!gpsPort.isListening()) {
     return;
   }
-  while (gpsPort.available() > 0) {
+  uint8_t reads = 0;
+  while (gpsPort.available() > 0 && reads < 80) {
+    reads++;
     int raw = gpsPort.read();
     if (raw < 0) {
       return;
@@ -134,32 +140,27 @@ void Gps::update() {
     if (c == '\r') {
       continue;
     }
+    if (c == '$') {
+      lineLen_ = 0;
+    }
     if (c == '\n') {
       line_[lineLen_] = '\0';
-      if (lineLen_ > 0 && line_[0] == '$') {
-        const bool isRmc =
-            lineLen_ >= 6 && line_[3] == 'R' && line_[4] == 'M' && line_[5] == 'C';
+      if (lineLen_ >= 6 && line_[0] == '$' && line_[3] == 'R' && line_[4] == 'M' &&
+          line_[5] == 'C') {
 #ifdef GPS_DEBUG
-        if (isRmc) {
-          Serial.print(F("gps: "));
-          Serial.println(line_);
-        }
+        Serial.print(F("gps: "));
+        Serial.println(line_);
 #endif
-        // Keep a complete checksummed sentence for the OLED. Prefer RMC so
-        // View GPS is not overwritten by GSV/GSA fragments after UART gaps.
-        if (checksumOk(line_) && (isRmc || lastMessage_[0] == '\0')) {
-          size_t n = lineLen_;
-          if (n >= sizeof(lastMessage_)) {
-            n = sizeof(lastMessage_) - 1;
-          }
-          for (size_t i = 0; i < n; i++) {
-            lastMessage_[i] = line_[i];
-          }
-          lastMessage_[n] = '\0';
+        size_t n = lineLen_;
+        if (n >= sizeof(lastMessage_)) {
+          n = sizeof(lastMessage_) - 1;
         }
-        if (isRmc) {
-          parseRmc(line_);
+        for (size_t i = 0; i < n; i++) {
+          lastMessage_[i] = line_[i];
         }
+        lastMessage_[n] = '\0';
+        rmcSeq_++;
+        parseRmc(line_);
       }
       lineLen_ = 0;
       continue;
@@ -190,6 +191,15 @@ const char* Gps::getLastMessage() const {
   return lastMessage_;
 }
 
+uint8_t Gps::rmcSeq() const {
+  return rmcSeq_;
+}
+
 void Gps::listen() {
-  gpsPort.listen();
+  lineLen_ = 0;
+  gpsPort.begin(baud);
+}
+
+void Gps::stop() {
+  gpsPort.stopListening();
 }
