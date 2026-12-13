@@ -8,7 +8,7 @@
 #include <SoftwareSerial.h>
 
 // Comment out to drop GPS Serial logs and save flash.
-#define GPS_DEBUG
+//#define GPS_DEBUG
 
 // GY-NEO6MV2 / GY-GPS6MV2, u-blox NEO-6M. The module transmits NMEA at 9600
 // baud. Connect the module TX pin to rxPin. Leave the module RX pin

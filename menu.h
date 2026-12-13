@@ -21,7 +21,15 @@ class MenuController : public Module {
   void update() override;
 
  private:
-  enum class Mode : uint8_t { Menu, Accounts, AddAccount, ConfirmErase };
+  enum class Mode : uint8_t {
+    Menu,
+    Accounts,
+    AddAccount,
+    ConfirmErase,
+    GpsView,
+    RtcView,
+    SetTime
+  };
 
   enum class Action : uint8_t {
     None = 0,
@@ -29,6 +37,7 @@ class MenuController : public Module {
     OpenAddAccount,
     OpenSettings,
     UpdateClock,
+    SetTimeManual,
     SelfTest,
     EraseAll,
     PrintGps,
@@ -58,11 +67,17 @@ class MenuController : public Module {
   uint32_t statusUntilMs_ = 0;
   char statusText_[24];
   uint32_t lastAccountsDrawMs_ = 0;
+  uint32_t lastGpsDrawMs_ = 0;
+  char setTimeDigits_[15];
+  uint8_t setTimePos_ = 0;
 
   void drawMenu();
   void drawAccounts();
   void drawAddAccount();
   void drawConfirmErase();
+  void drawGpsView();
+  void drawRtcView();
+  void drawSetTime();
   // Top and bottom are either RAM strings or __FlashStringHelper* (F / PROGMEM).
   template <typename Top, typename Bottom>
   void drawTwoLines(Top top, Bottom bottom) {
@@ -82,11 +97,18 @@ class MenuController : public Module {
   void handleAccountsButtons();
   void handleAddAccountButtons();
   void handleConfirmButtons();
+  void handleGpsViewButtons();
+  void handleRtcViewButtons();
+  void handleSetTimeButtons();
   void enterAction(Action action);
   void enterMenu(const Item* items, uint8_t count);
   void enterAccounts();
   void enterAddAccount();
+  void enterGpsView();
+  void enterRtcView();
+  void enterSetTime();
   void leaveToMenu();
+  bool applySetTime();
 
   bool nextAccountSlot(int delta);
   bool loadAccount(uint8_t slot, class OtpStoreEntry* entry);
@@ -94,8 +116,9 @@ class MenuController : public Module {
   void seedDefaultAccountIfEmpty();
 
   static void formatCode(uint32_t code, uint32_t digits, char* out, size_t outLen);
-  static void printU64(uint64_t value);
   static OtpStoreAlgorithm algorithmFromName(const char* name);
+  static int digitFromButton(Buttons::ButtonId id);
+  static void write2Digits(char* out, int value);
 
   static const Item rootItems[];
   static const Item settingsItems[];

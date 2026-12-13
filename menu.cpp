@@ -15,17 +15,20 @@ static const __FlashStringHelper* flashText(const char* text) {
 
 static const char updateClockLabel[] PROGMEM = "Update clock";
 static const char setRtcFromGpsText[] PROGMEM = "Set RTC from GPS";
+static const char setTimeLabel[] PROGMEM = "Set date/time";
+static const char setTimeManualText[] PROGMEM = "Enter UTC on keypad";
 static const char selfTestLabel[] PROGMEM = "Self test";
 static const char rfc6238Text[] PROGMEM = "RFC 6238 vectors";
 static const char eraseAllLabel[] PROGMEM = "Erase all";
 static const char clearAllAccountsText[] PROGMEM = "Clear all accounts";
-static const char printGpsLabel[] PROGMEM = "Print GPS data";
-static const char lastNmeaLineText[] PROGMEM = "Last NMEA line";
-static const char printRtcLabel[] PROGMEM = "Print RTC clock";
-static const char dateAndTimeText[] PROGMEM = "Date and time";
+static const char printGpsLabel[] PROGMEM = "View GPS data";
+static const char lastNmeaLineText[] PROGMEM = "Live NMEA on OLED";
+static const char printRtcLabel[] PROGMEM = "View RTC clock";
+static const char dateAndTimeText[] PROGMEM = "Live UTC on OLED";
 
 const MenuController::Item MenuController::settingsItems[] = {
     {updateClockLabel, setRtcFromGpsText, 0, Action::UpdateClock, 0},
+    {setTimeLabel, setTimeManualText, 0, Action::SetTimeManual, 0},
     {selfTestLabel, rfc6238Text, 0, Action::SelfTest, 0},
     {eraseAllLabel, clearAllAccountsText, 0, Action::EraseAll, 0},
     {printGpsLabel, lastNmeaLineText, 0, Action::PrintGps, 0},
@@ -107,6 +110,21 @@ void MenuController::update() {
       break;
     case Mode::ConfirmErase:
       handleConfirmButtons();
+      break;
+    case Mode::GpsView:
+      handleGpsViewButtons();
+      if ((millis() - lastGpsDrawMs_) >= 500) {
+        drawGpsView();
+      }
+      break;
+    case Mode::RtcView:
+      handleRtcViewButtons();
+      if ((millis() - lastAccountsDrawMs_) >= 1000) {
+        drawRtcView();
+      }
+      break;
+    case Mode::SetTime:
+      handleSetTimeButtons();
       break;
   }
 }
@@ -224,6 +242,28 @@ void MenuController::drawAddAccount() {
 
 void MenuController::drawConfirmErase() {
   drawTwoLines(F("Erase all?"), F("Right=yes Left=no"));
+}
+
+void MenuController::drawGpsView() {
+  lastGpsDrawMs_ = millis();
+  const char* msg = gps_.getLastMessage();
+  char bottom[22];
+  if (msg[0] == '\0') {
+    bottom[0] = '\0';
+  } else {
+    size_t i = 0;
+    while (i < 21 && msg[i] != '\0') {
+      bottom[i] = msg[i];
+      i++;
+    }
+    bottom[i] = '\0';
+  }
+  // RMC status: A = valid fix, V = void / no fix.
+  if (gps_.isTimeValid()) {
+    drawTwoLines(F("GPS A fix"), bottom[0] != '\0' ? bottom : "waiting");
+  } else {
+    drawTwoLines(F("GPS V no fix"), bottom[0] != '\0' ? bottom : "waiting");
+  }
 }
 
 void MenuController::showStatus(const __FlashStringHelper* text) {
@@ -350,6 +390,190 @@ void MenuController::handleConfirmButtons() {
   }
 }
 
+void MenuController::handleGpsViewButtons() {
+  Buttons::ButtonId id = buttons_.getPressedButton();
+  if (id == Buttons::ButtonId::None) {
+    return;
+  }
+  switch (id) {
+    case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
+      enterMenu(settingsItems, settingsCount);
+      break;
+    default:
+      break;
+  }
+}
+
+void MenuController::handleRtcViewButtons() {
+  Buttons::ButtonId id = buttons_.getPressedButton();
+  if (id == Buttons::ButtonId::None) {
+    return;
+  }
+  switch (id) {
+    case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
+      enterMenu(settingsItems, settingsCount);
+      break;
+    default:
+      break;
+  }
+}
+
+void MenuController::drawRtcView() {
+  lastAccountsDrawMs_ = millis();
+  if (!rtcClock_.isTimeSet()) {
+    drawTwoLines(F("RTC not set"), F("Left=back"));
+    return;
+  }
+  int year = 0;
+  int month = 0;
+  int day = 0;
+  int hour = 0;
+  int minute = 0;
+  int second = 0;
+  DateTime::partsFromUnix(rtcClock_.getUnixTime(), &year, &month, &day, &hour, &minute, &second);
+  char line[22];
+  write2Digits(line, year / 100);
+  write2Digits(line + 2, year % 100);
+  line[4] = '-';
+  write2Digits(line + 5, month);
+  line[7] = '-';
+  write2Digits(line + 8, day);
+  line[10] = ' ';
+  write2Digits(line + 11, hour);
+  line[13] = ':';
+  write2Digits(line + 14, minute);
+  line[16] = ':';
+  write2Digits(line + 17, second);
+  line[19] = '\0';
+  drawTwoLines(F("RTC UTC Left=back"), line);
+}
+
+void MenuController::write2Digits(char* out, int value) {
+  out[0] = (char)('0' + ((value / 10) % 10));
+  out[1] = (char)('0' + (value % 10));
+}
+
+int MenuController::digitFromButton(Buttons::ButtonId id) {
+  switch (id) {
+    case Buttons::ButtonId::Digit0:
+      return 0;
+    case Buttons::ButtonId::Digit1:
+      return 1;
+    case Buttons::ButtonId::Up:
+      return 2;
+    case Buttons::ButtonId::Digit3:
+      return 3;
+    case Buttons::ButtonId::Left:
+      return 4;
+    case Buttons::ButtonId::Digit5:
+      return 5;
+    case Buttons::ButtonId::Right:
+      return 6;
+    case Buttons::ButtonId::Digit7:
+      return 7;
+    case Buttons::ButtonId::Down:
+      return 8;
+    case Buttons::ButtonId::Digit9:
+      return 9;
+    default:
+      return -1;
+  }
+}
+
+void MenuController::drawSetTime() {
+  char line[22];
+  // YYYY-MM-DD HH:MM:SS = 19 chars.
+  line[0] = setTimeDigits_[0];
+  line[1] = setTimeDigits_[1];
+  line[2] = setTimeDigits_[2];
+  line[3] = setTimeDigits_[3];
+  line[4] = '-';
+  line[5] = setTimeDigits_[4];
+  line[6] = setTimeDigits_[5];
+  line[7] = '-';
+  line[8] = setTimeDigits_[6];
+  line[9] = setTimeDigits_[7];
+  line[10] = ' ';
+  line[11] = setTimeDigits_[8];
+  line[12] = setTimeDigits_[9];
+  line[13] = ':';
+  line[14] = setTimeDigits_[10];
+  line[15] = setTimeDigits_[11];
+  line[16] = ':';
+  line[17] = setTimeDigits_[12];
+  line[18] = setTimeDigits_[13];
+  line[19] = '\0';
+  drawTwoLines(F("UTC #ok *back A<B>"), line);
+}
+
+void MenuController::handleSetTimeButtons() {
+  Buttons::ButtonId id = buttons_.getPressedButton();
+  if (id == Buttons::ButtonId::None) {
+    return;
+  }
+
+  int digit = digitFromButton(id);
+  if (digit >= 0) {
+    if (setTimePos_ > 13) {
+      setTimePos_ = 13;
+    }
+    setTimeDigits_[setTimePos_] = (char)('0' + digit);
+    if (setTimePos_ < 13) {
+      setTimePos_++;
+    }
+    drawSetTime();
+    return;
+  }
+
+  switch (id) {
+    case Buttons::ButtonId::A:
+      if (setTimePos_ > 0) {
+        setTimePos_--;
+      }
+      drawSetTime();
+      break;
+    case Buttons::ButtonId::B:
+      if (setTimePos_ < 13) {
+        setTimePos_++;
+      }
+      drawSetTime();
+      break;
+    case Buttons::ButtonId::C:
+    case Buttons::ButtonId::Star:
+      enterMenu(settingsItems, settingsCount);
+      break;
+    case Buttons::ButtonId::D:
+    case Buttons::ButtonId::Hash:
+      if (applySetTime()) {
+        enterMenu(settingsItems, settingsCount);
+        showStatus(F("Time set"));
+      } else {
+        showStatus(F("Bad date/time"));
+        drawSetTime();
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+bool MenuController::applySetTime() {
+  int year = (setTimeDigits_[0] - '0') * 1000 + (setTimeDigits_[1] - '0') * 100 +
+             (setTimeDigits_[2] - '0') * 10 + (setTimeDigits_[3] - '0');
+  int month = (setTimeDigits_[4] - '0') * 10 + (setTimeDigits_[5] - '0');
+  int day = (setTimeDigits_[6] - '0') * 10 + (setTimeDigits_[7] - '0');
+  int hour = (setTimeDigits_[8] - '0') * 10 + (setTimeDigits_[9] - '0');
+  int minute = (setTimeDigits_[10] - '0') * 10 + (setTimeDigits_[11] - '0');
+  int second = (setTimeDigits_[12] - '0') * 10 + (setTimeDigits_[13] - '0');
+  uint64_t unixTime = 0;
+  if (!DateTime::unixFromParts(year, month, day, hour, minute, second, &unixTime)) {
+    return false;
+  }
+  return rtcClock_.setUnixTime(unixTime);
+}
+
 void MenuController::enterAction(Action action) {
   switch (action) {
     case Action::OpenAccounts:
@@ -370,6 +594,9 @@ void MenuController::enterAction(Action action) {
         showStatus(F("Clock updated"));
       }
       break;
+    case Action::SetTimeManual:
+      enterSetTime();
+      break;
     case Action::SelfTest:
       if (Totp::selfTest()) {
         showStatus(F("Self-test PASS"));
@@ -381,65 +608,12 @@ void MenuController::enterAction(Action action) {
       mode_ = Mode::ConfirmErase;
       drawConfirmErase();
       break;
-    case Action::PrintGps: {
-      const char* msg = gps_.getLastMessage();
-      if (msg[0] == '\0') {
-        Serial.println(F("gps: (none)"));
-        showStatus(F("No GPS data"));
-      } else {
-        Serial.print(F("gps: "));
-        Serial.println(msg);
-        showStatus(F("GPS printed"));
-      }
+    case Action::PrintGps:
+      enterGpsView();
       break;
-    }
-    case Action::PrintRtc: {
-      if (!rtcClock_.isTimeSet()) {
-        Serial.println(F("rtc: not set"));
-        showStatus(F("RTC not set"));
-        break;
-      }
-      int year = 0;
-      int month = 0;
-      int day = 0;
-      int hour = 0;
-      int minute = 0;
-      int second = 0;
-      uint64_t unixTime = rtcClock_.getUnixTime();
-      DateTime::partsFromUnix(unixTime, &year, &month, &day, &hour, &minute, &second);
-      Serial.print(F("rtc: "));
-      Serial.print(year);
-      Serial.print('-');
-      if (month < 10) {
-        Serial.print('0');
-      }
-      Serial.print(month);
-      Serial.print('-');
-      if (day < 10) {
-        Serial.print('0');
-      }
-      Serial.print(day);
-      Serial.print(' ');
-      if (hour < 10) {
-        Serial.print('0');
-      }
-      Serial.print(hour);
-      Serial.print(':');
-      if (minute < 10) {
-        Serial.print('0');
-      }
-      Serial.print(minute);
-      Serial.print(':');
-      if (second < 10) {
-        Serial.print('0');
-      }
-      Serial.print(second);
-      Serial.print(F(" unix="));
-      printU64(unixTime);
-      Serial.println();
-      showStatus(F("RTC printed"));
+    case Action::PrintRtc:
+      enterRtcView();
       break;
-    }
     case Action::None:
       break;
   }
@@ -459,6 +633,40 @@ void MenuController::enterAddAccount() {
   scanner_.clear();
   scanner_.listen();
   drawAddAccount();
+}
+
+void MenuController::enterGpsView() {
+  mode_ = Mode::GpsView;
+  gps_.listen();
+  drawGpsView();
+}
+
+void MenuController::enterRtcView() {
+  mode_ = Mode::RtcView;
+  drawRtcView();
+}
+
+void MenuController::enterSetTime() {
+  mode_ = Mode::SetTime;
+  int year = 2026;
+  int month = 1;
+  int day = 1;
+  int hour = 0;
+  int minute = 0;
+  int second = 0;
+  if (rtcClock_.isTimeSet()) {
+    DateTime::partsFromUnix(rtcClock_.getUnixTime(), &year, &month, &day, &hour, &minute, &second);
+  }
+  write2Digits(setTimeDigits_, year / 100);
+  write2Digits(setTimeDigits_ + 2, year % 100);
+  write2Digits(setTimeDigits_ + 4, month);
+  write2Digits(setTimeDigits_ + 6, day);
+  write2Digits(setTimeDigits_ + 8, hour);
+  write2Digits(setTimeDigits_ + 10, minute);
+  write2Digits(setTimeDigits_ + 12, second);
+  setTimeDigits_[14] = '\0';
+  setTimePos_ = 0;
+  drawSetTime();
 }
 
 bool MenuController::loadAccount(uint8_t slot, OtpStoreEntry* entry) {
@@ -601,22 +809,6 @@ void MenuController::formatCode(uint32_t code, uint32_t digits, char* out, size_
     out[pos++] = reversed[--length];
   }
   out[pos] = '\0';
-}
-
-void MenuController::printU64(uint64_t value) {
-  char digits[20];
-  int length = 0;
-  if (value == 0) {
-    Serial.print('0');
-    return;
-  }
-  while (value > 0 && length < (int)sizeof(digits)) {
-    digits[length++] = (char)('0' + (value % 10));
-    value /= 10;
-  }
-  while (length > 0) {
-    Serial.print(digits[--length]);
-  }
 }
 
 OtpStoreAlgorithm MenuController::algorithmFromName(const char* name) {
