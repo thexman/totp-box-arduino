@@ -246,11 +246,13 @@ void MenuController::handleMenuButtons() {
       drawMenu();
       break;
     case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
       if (menuItems_ == settingsItems) {
         enterMenu(rootItems, rootCount);
       }
       break;
-    case Buttons::ButtonId::Right: {
+    case Buttons::ButtonId::Right:
+    case Buttons::ButtonId::Hash: {
       const Item& item = menuItems_[menuIndex_];
       if (item.children != 0 && item.childCount > 0) {
         enterMenu(item.children, item.childCount);
@@ -259,7 +261,7 @@ void MenuController::handleMenuButtons() {
       }
       break;
     }
-    case Buttons::ButtonId::None:
+    default:
       break;
   }
 }
@@ -279,10 +281,10 @@ void MenuController::handleAccountsButtons() {
       drawAccounts();
       break;
     case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
       leaveToMenu();
       break;
-    case Buttons::ButtonId::Right:
-    case Buttons::ButtonId::None:
+    default:
       break;
   }
 }
@@ -294,12 +296,10 @@ void MenuController::handleAddAccountButtons() {
   }
   switch (id) {
     case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
       leaveToMenu();
       break;
-    case Buttons::ButtonId::Up:
-    case Buttons::ButtonId::Down:
-    case Buttons::ButtonId::Right:
-    case Buttons::ButtonId::None:
+    default:
       break;
   }
 }
@@ -311,17 +311,17 @@ void MenuController::handleConfirmButtons() {
   }
   switch (id) {
     case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
       showStatus("Cancelled");
       leaveToMenu();
       break;
     case Buttons::ButtonId::Right:
+    case Buttons::ButtonId::Hash:
       eepromStore_.eraseAll();
       showStatus("Erased");
       leaveToMenu();
       break;
-    case Buttons::ButtonId::Up:
-    case Buttons::ButtonId::Down:
-    case Buttons::ButtonId::None:
+    default:
       break;
   }
 }

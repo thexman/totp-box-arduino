@@ -112,39 +112,52 @@ flowchart LR
   sctx --- srx
 ```
 
-Four menu buttons share ground with the board. Each button pin uses the Arduino internal pull-up, so the switch only needs a wire to GND.
+The keypad is a 4x4 matrix, the same module as the common membrane keypad: pins 1–4 are rows and pins 5–8 are columns. It has no power or ground wire. The sketch pulls the rows up and drives one column low at a time. Do not use the tutorial's D2–D9 wiring: D3/D4 are the GPS link and D5/D6 are the scanner.
 
 ```text
-Arduino                         Buttons
-D7  ---- up switch ---- GND
-D8  ---- down switch -- GND
-D9  ---- left switch -- GND
-D10 ---- right switch - GND
+Arduino                         4x4 keypad
+D7         ----------------     pin 1  row 1     1 2 3 A
+D8         ----------------     pin 2  row 2     4 5 6 B
+D9         ----------------     pin 3  row 3     7 8 9 C
+D10        ----------------     pin 4  row 4     * 0 # D
+D11        ----------------     pin 5  column 1
+D12        ----------------     pin 6  column 2
+A0         ----------------     pin 7  column 3
+A1         ----------------     pin 8  column 4
 ```
+
+Menu keys are `2` up, `8` down, `4` left, `6` right. `*` is back, the same as `4`. `#` is confirm, the same as `6`.
 
 ```mermaid
 flowchart LR
   subgraph btnboard [Arduino]
-    bup[D7]
-    bdown[D8]
-    bleft[D9]
-    bright[D10]
-    bgnd[GND]
+    r1[D7]
+    r2[D8]
+    r3[D9]
+    r4[D10]
+    c1[D11]
+    c2[D12]
+    c3[A0]
+    c4[A1]
   end
-  subgraph buttons [Switches]
-    up[Up]
-    down[Down]
-    left[Left]
-    right[Right]
+  subgraph keypad [4x4 keypad]
+    kr1[pin 1 row]
+    kr2[pin 2 row]
+    kr3[pin 3 row]
+    kr4[pin 4 row]
+    kc1[pin 5 col]
+    kc2[pin 6 col]
+    kc3[pin 7 col]
+    kc4[pin 8 col]
   end
-  bup --- up
-  up --- bgnd
-  bdown --- down
-  down --- bgnd
-  bleft --- left
-  left --- bgnd
-  bright --- right
-  right --- bgnd
+  r1 --- kr1
+  r2 --- kr2
+  r3 --- kr3
+  r4 --- kr4
+  c1 --- kc1
+  c2 --- kc2
+  c3 --- kc3
+  c4 --- kc4
 ```
 
 `display_begin` talks to address `0x3C`. Some OLED modules have a solder jumper that moves that address to `0x3D`; change `display_address` in `display.h` if the sketch prints `OLED not found.` The RTC answers at `0x68`. The EEPROM on the same board, at `0x57`, is not used. Credential slots from `EepromStore` use the microcontroller's onboard EEPROM instead.

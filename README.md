@@ -24,7 +24,7 @@ Accounts live in onboard EEPROM. On first boot with an empty store the sketch se
 | `display.h`, `display.cpp` | `Display` SH1106 OLED (GME12864-80) over I2C. |
 | `gps.h`, `gps.cpp` | `Gps` NEO-6M. Reads UTC date and time from a valid RMC sentence. |
 | `scanner.h`, `scanner.cpp` | `Scanner` GM865 TTL. Reads decoded barcode and QR payload text. |
-| `button.h`, `button.cpp` | `Buttons` up, down, left, and right with debounce. |
+| `button.h`, `button.cpp` | `Buttons` 4x4 matrix keypad with debounce. |
 | `memory.h`, `memory.cpp` | `OtpStoreEntry`, `OtpStoreEntryBuilder`, and `EepromStore` for board EEPROM. |
 | `menu.h`, `menu.cpp` | OLED button menu: accounts, add via QR, settings actions. |
 | `HardwareAuthenticator.ino` | Sketch. Starts hardware and runs `MenuController`. |
@@ -56,13 +56,13 @@ Open this folder in the Arduino IDE and set the Serial Monitor to 115200 baud. C
 
 ### Menu
 
-OLED shows **Label** on the top line and **Description** on the bottom. Buttons:
+OLED shows **Label** on the top line and **Description** on the bottom. The keypad cluster `2` `8` `4` `6` moves through the menu. `*` matches `4` (back) and `#` matches `6` (confirm).
 
-| Button | Menu | Accounts | Add account | Confirm erase |
+| Key | Menu | Accounts | Add account | Confirm erase |
 | --- | --- | --- | --- | --- |
-| Up / Down | previous / next item | previous / next account | — | — |
-| Right | enter / run | — | — | yes |
-| Left | back (from Settings) | back to menu | cancel | no |
+| 2 / 8 | previous / next item | previous / next account | — | — |
+| 6 / # | enter / run | — | — | yes |
+| 4 / * | back (from Settings) | back to menu | cancel | no |
 
 Root items: Accounts, Add account, Settings. Settings: Update clock, Self test, Erase all, Print GPS data, Print RTC clock.
 
@@ -72,7 +72,7 @@ Accounts draws the TOTP code (large) and `name` plus remaining seconds. Add acco
 
 The RUIZHI RTC module (DS3231, I2C address `0x68`) shares SDA and SCL with the OLED. Prefer **Settings > Update clock** once GPS has a fix. You can still set `initialUnixTime` in `clock.cpp` for a one-shot write.
 
-The GY-NEO6MV2 GPS TX pin connects to Arduino pin 4. The GM865 scanner TX pin connects to pin 6. Four buttons on pins 7–10 (up, down, left, right) go to GND with the board pull-up.
+The GY-NEO6MV2 GPS TX pin connects to Arduino pin 4. The GM865 scanner TX pin connects to pin 6. The 4x4 keypad uses pins 7–12 and A0/A1 (rows on 7–10, columns on 11, 12, A0, A1). Those pins avoid the GPS and scanner serial links.
 
 Credentials use the microcontroller EEPROM (`OtpStoreEntry` / `EepromStore`). The I2C EEPROM on the RTC board at `0x57` is still unused.
 

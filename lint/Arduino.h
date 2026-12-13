@@ -22,6 +22,12 @@ inline uint32_t millis() {
   return 0;
 }
 
+#ifndef INPUT
+#define INPUT 0
+#endif
+#ifndef OUTPUT
+#define OUTPUT 1
+#endif
 #ifndef INPUT_PULLUP
 #define INPUT_PULLUP 2
 #endif
@@ -34,6 +40,8 @@ inline uint32_t millis() {
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 inline void pinMode(uint8_t, uint8_t) {}
+// NOLINTNEXTLINE(readability-identifier-naming)
+inline void digitalWrite(uint8_t, uint8_t) {}
 // NOLINTNEXTLINE(readability-identifier-naming)
 inline int digitalRead(uint8_t) {
   return HIGH;

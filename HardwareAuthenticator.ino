@@ -1,6 +1,6 @@
 // Hardware TOTP authenticator.
 //
-// Button menu on the OLED: browse accounts, scan a QR to add one, and run
+// Keypad menu on the OLED: browse accounts, scan a QR to add one, and run
 // settings (GPS clock sync, self-test, erase, Serial dumps).
 
 #include "button.h"
