@@ -138,6 +138,7 @@ void MenuController::enterMenu(const Item* items, uint8_t count) {
 }
 
 void MenuController::leaveToMenu() {
+  scanner_.stop();
   scanner_.clear();
   gps_.listen();
   enterMenu(rootItems, rootCount);

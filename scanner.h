@@ -28,9 +28,10 @@ class Scanner : public Module {
   const char* getText() const;
   size_t getLength() const;
   void clear();
-  // Make this SoftSerial port the active listener (Uno can listen to one).
-  // Also sends a short UART setup/query sequence on scanner RX.
+  // Add-account screen: listen on SoftSerial and run continuous scan (light on).
   void listen();
+  // Leave add-account: command-idle (light off). Safe to call when already idle.
+  void stop();
 
  private:
   enum class RxMode : uint8_t { Text, Frame };
@@ -42,12 +43,12 @@ class Scanner : public Module {
   size_t lineLen_ = 0;
   bool haveScan_ = false;
   bool configuring_ = false;
-  bool continuousMode_ = false;
+  bool ready_ = false;
+  bool scanning_ = false;
   bool gotAck_ = false;
   bool gotRead_ = false;
   uint8_t lastReadValue_ = 0;
   uint32_t lastByteMs_ = 0;
-  uint32_t lastTriggerMs_ = 0;
 #ifdef SCANNER_DEBUG
   uint16_t rxCount_ = 0;
   uint32_t lastWaitMs_ = 0;
@@ -61,9 +62,9 @@ class Scanner : public Module {
   void sendFlash(const uint8_t* data, size_t length);
   bool waitFrame(uint32_t timeoutMs);
   bool sendAndWaitAck(const uint8_t* data, size_t length);
-  bool sendAndWaitRead(const uint8_t* data, size_t length, uint8_t* value);
-  void configure();
-  void triggerScan();
+  void sendScanMode();
+  void sendIdleMode();
+  bool initOnce();
   void handleByte(char c);
   void handleFrameByte(uint8_t value);
   void finishFrame();
@@ -73,6 +74,5 @@ class Scanner : public Module {
 
   static const uint32_t baud = 9600;
   static const uint32_t textIdleMs = 40;
-  static const uint32_t triggerEveryMs = 10000;
   static const uint32_t commandTimeoutMs = 500;
 };
