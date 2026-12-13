@@ -13,30 +13,61 @@ static const __FlashStringHelper* flashText(const char* text) {
   return reinterpret_cast<const __FlashStringHelper*>(text);
 }
 
-static const char updateClockLabel[] PROGMEM = "Update clock";
+//static const char updateClockLabel[] PROGMEM = "Update clock";
+static const char updateClockLabel[] PROGMEM = "GPS to RTC";
 static const char setRtcFromGpsText[] PROGMEM = "Set RTC from GPS";
-static const char setTimeLabel[] PROGMEM = "Set date/time";
+static const char setTimeLabel[] PROGMEM = "Set RTC";
 static const char setTimeManualText[] PROGMEM = "Enter UTC on keypad";
+#ifdef TOTP_SELF_TEST
 static const char selfTestLabel[] PROGMEM = "Self test";
 static const char rfc6238Text[] PROGMEM = "RFC 6238 vectors";
+#endif
 static const char eraseAllLabel[] PROGMEM = "Erase all";
 static const char clearAllAccountsText[] PROGMEM = "Clear all accounts";
-static const char printGpsLabel[] PROGMEM = "View GPS data";
+static const char printGpsLabel[] PROGMEM = "View GPS";
 static const char lastNmeaLineText[] PROGMEM = "Live NMEA on OLED";
-static const char printRtcLabel[] PROGMEM = "View RTC clock";
-static const char dateAndTimeText[] PROGMEM = "Live UTC on OLED";
+static const char printRtcLabel[] PROGMEM = "View RTC";
+static const char dateAndTimeText[] PROGMEM = "View live clock (UTC)";
+#ifdef VIEW_ICONS
+static const char viewIconsLabel[] PROGMEM = "View icons";
+static const char viewIconsText[] PROGMEM = "1/2 scale A=more";
+#endif
 
 const MenuController::Item MenuController::settingsItems[] = {
     {updateClockLabel, setRtcFromGpsText, 0, Action::UpdateClock, 0},
     {setTimeLabel, setTimeManualText, 0, Action::SetTimeManual, 0},
+#ifdef TOTP_SELF_TEST
     {selfTestLabel, rfc6238Text, 0, Action::SelfTest, 0},
+#endif
     {eraseAllLabel, clearAllAccountsText, 0, Action::EraseAll, 0},
     {printGpsLabel, lastNmeaLineText, 0, Action::PrintGps, 0},
     {printRtcLabel, dateAndTimeText, 0, Action::PrintRtc, 0},
+#ifdef VIEW_ICONS
+    {viewIconsLabel, viewIconsText, 0, Action::ShowIcons, 0},
+#endif
 };
 
 const uint8_t MenuController::settingsCount =
     (uint8_t)(sizeof(MenuController::settingsItems) / sizeof(MenuController::settingsItems[0]));
+
+#ifdef VIEW_ICONS
+const uint8_t MenuController::iconGalleryCharCount =
+    (uint8_t)(2u + (uint8_t)('Z' - ' ') + 1u);
+
+char MenuController::iconGalleryCharAt(uint8_t index) {
+  if (index == 0) {
+    return Display::iconConnected;
+  }
+  if (index == 1) {
+    return Display::iconNotConnected;
+  }
+  index = (uint8_t)(index - 2u);
+  if (index > (uint8_t)('Z' - ' ')) {
+    return '\0';
+  }
+  return (char)(' ' + index);
+}
+#endif
 
 static const char accountsLabel[] PROGMEM = "Accounts";
 static const char browseTotpCodesText[] PROGMEM = "Browse TOTP codes";
@@ -65,6 +96,7 @@ MenuController::MenuController(RtcClock& rtcClock, Gps& gps, Display& display, S
       buttons_(buttons),
       eepromStore_(eepromStore) {
   statusText_[0] = '\0';
+  lastCodeText_[0] = '\0';
 }
 
 bool MenuController::begin() {
@@ -88,16 +120,17 @@ void MenuController::update() {
       break;
     case Mode::Accounts:
       handleAccountsButtons();
-      if ((millis() - lastAccountsDrawMs_) >= 1000) {
-        drawAccounts();
+      if (mode_ == Mode::Accounts && (millis() - lastAccountsDrawMs_) >= 250) {
+        drawAccounts(false);
+      }
+      if (mode_ == Mode::Accounts) {
+        handleAccountsButtons();
       }
       break;
     case Mode::AddAccount:
       handleAddAccountButtons();
       if (scanner_.hasScan()) {
         const char* url = scanner_.getText();
-        Serial.print(F("scan="));
-        Serial.println(url);
         if (saveScannedAccount(url)) {
           showStatus(F("Saved"));
           leaveToMenu();
@@ -113,19 +146,24 @@ void MenuController::update() {
       break;
     case Mode::GpsView:
       handleGpsViewButtons();
-      if ((millis() - lastGpsDrawMs_) >= 500) {
+      if (mode_ == Mode::GpsView && (millis() - lastGpsDrawMs_) >= 1000) {
         drawGpsView();
       }
       break;
     case Mode::RtcView:
       handleRtcViewButtons();
-      if ((millis() - lastAccountsDrawMs_) >= 1000) {
+      if (mode_ == Mode::RtcView && (millis() - lastAccountsDrawMs_) >= 1000) {
         drawRtcView();
       }
       break;
     case Mode::SetTime:
       handleSetTimeButtons();
       break;
+#ifdef VIEW_ICONS
+    case Mode::IconGallery:
+      handleIconGalleryButtons();
+      break;
+#endif
   }
 }
 
@@ -149,18 +187,17 @@ void MenuController::drawMenu() {
     return;
   }
   const Item& item = menuItems_[menuIndex_];
+  display_.clear();
+  display_.text(0, 8, flashText(item.label), 2);
   if (isStatusActive()) {
-    drawTwoLines(flashText(item.label), statusText_);
+    display_.text(0, 40, statusText_, 1);
   } else {
-    drawTwoLines(flashText(item.label), flashText(item.description));
+    display_.text(0, 40, flashText(item.description), 1);
   }
-  Serial.print(F("menu="));
-  Serial.print(flashText(item.label));
-  Serial.print(F(": "));
-  Serial.println(flashText(item.description));
+  display_.show();
 }
 
-void MenuController::drawAccounts() {
+void MenuController::drawAccounts(bool force) {
   lastAccountsDrawMs_ = millis();
   OtpStoreEntry entry;
   if (!loadAccount(accountSlot_, &entry)) {
@@ -185,12 +222,34 @@ void MenuController::drawAccounts() {
 
   uint64_t unixTime = rtcClock_.getUnixTime();
   uint32_t step = entry.period == 0 ? OtpStoreEntry::defaultPeriod : entry.period;
-  uint32_t code =
-      Totp::generateSha1(entry.secret, entry.secretLen, unixTime, step, entry.getDigits());
-  uint32_t remaining = step - (uint32_t)(unixTime % step);
+  uint32_t phase = (uint32_t)(unixTime % step);
+  uint32_t remaining = phase == 0 ? step : (uint32_t)(step - phase);
+  uint32_t counter = (uint32_t)(unixTime / step);
+  if (!force && remaining == lastAccountsRemaining_ && counter == lastTotpCounter_) {
+    return;
+  }
 
   char codeText[12];
-  formatCode(code, entry.getDigits(), codeText, sizeof(codeText));
+  if (force || counter != lastTotpCounter_ || lastCodeText_[0] == '\0') {
+    uint32_t code =
+        Totp::generateSha1(entry.secret, entry.secretLen, unixTime, step, entry.getDigits());
+    formatCode(code, entry.getDigits(), codeText, sizeof(codeText));
+    size_t i = 0;
+    while (codeText[i] != '\0' && i + 1 < sizeof(lastCodeText_)) {
+      lastCodeText_[i] = codeText[i];
+      i++;
+    }
+    lastCodeText_[i] = '\0';
+    lastTotpCounter_ = counter;
+  } else {
+    size_t i = 0;
+    while (lastCodeText_[i] != '\0' && i + 1 < sizeof(codeText)) {
+      codeText[i] = lastCodeText_[i];
+      i++;
+    }
+    codeText[i] = '\0';
+  }
+  lastAccountsRemaining_ = remaining;
   char bottom[24];
   char seconds[8];
   formatCode(remaining, 0, seconds, sizeof(seconds));
@@ -227,14 +286,6 @@ void MenuController::drawAccounts() {
   display_.text(x, y, codeText, scale);
   display_.text(0, 54, bottom, 1);
   display_.show();
-
-  Serial.print(F("account="));
-  Serial.print(entry.name);
-  Serial.print(F(" code="));
-  Serial.print(codeText);
-  Serial.print(F(" valid_for="));
-  Serial.print(remaining);
-  Serial.println(F("s"));
 }
 
 void MenuController::drawAddAccount() {
@@ -248,23 +299,47 @@ void MenuController::drawConfirmErase() {
 void MenuController::drawGpsView() {
   lastGpsDrawMs_ = millis();
   const char* msg = gps_.getLastMessage();
-  char bottom[22];
+  static const uint8_t gpsRowY[] = {0, 16, 32, 48};
+  static const size_t row0NmeaChars = 20;
+  static const size_t rowNmeaChars = 21;
+  char lines[4][22];
+  const char icon =
+      gps_.isTimeValid() ? Display::iconConnected : Display::iconNotConnected;
+
+  for (uint8_t row = 0; row < 4; row++) {
+    lines[row][0] = '\0';
+  }
+
   if (msg[0] == '\0') {
-    bottom[0] = '\0';
+    lines[0][0] = icon;
+    lines[0][1] = '\0';
   } else {
-    size_t i = 0;
-    while (i < 21 && msg[i] != '\0') {
-      bottom[i] = msg[i];
-      i++;
+    size_t offset = 0;
+    lines[0][0] = icon;
+    size_t j = 1;
+    while (j < 1 + row0NmeaChars && msg[offset] != '\0') {
+      lines[0][j++] = msg[offset++];
     }
-    bottom[i] = '\0';
+    lines[0][j] = '\0';
+    for (uint8_t row = 1; row < 4; row++) {
+      j = 0;
+      while (j < rowNmeaChars && msg[offset] != '\0') {
+        lines[row][j++] = msg[offset++];
+      }
+      lines[row][j] = '\0';
+    }
   }
-  // RMC status: A = valid fix, V = void / no fix.
-  if (gps_.isTimeValid()) {
-    drawTwoLines(F("GPS A fix"), bottom[0] != '\0' ? bottom : "waiting");
-  } else {
-    drawTwoLines(F("GPS V no fix"), bottom[0] != '\0' ? bottom : "waiting");
+
+  display_.clear();
+  for (uint8_t row = 0; row < 4; row++) {
+    if (lines[row][0] != '\0') {
+      display_.text(0, gpsRowY[row], lines[row], 1);
+    }
   }
+  if (msg[0] == '\0') {
+    display_.text(0, gpsRowY[1], F("waiting"), 1);
+  }
+  display_.show();
 }
 
 void MenuController::showStatus(const __FlashStringHelper* text) {
@@ -280,7 +355,6 @@ void MenuController::showStatus(const __FlashStringHelper* text) {
   }
   statusText_[sizeof(statusText_) - 1] = '\0';
   statusUntilMs_ = millis() + 2000;
-  Serial.println(text);
   if (mode_ == Mode::Menu) {
     drawMenu();
   }
@@ -339,11 +413,17 @@ void MenuController::handleAccountsButtons() {
   switch (id) {
     case Buttons::ButtonId::Up:
       nextAccountSlot(-1);
-      drawAccounts();
+      lastAccountsRemaining_ = 0xFFFFFFFFu;
+      lastTotpCounter_ = 0xFFFFFFFFu;
+      lastCodeText_[0] = '\0';
+      drawAccounts(true);
       break;
     case Buttons::ButtonId::Down:
       nextAccountSlot(1);
-      drawAccounts();
+      lastAccountsRemaining_ = 0xFFFFFFFFu;
+      lastTotpCounter_ = 0xFFFFFFFFu;
+      lastCodeText_[0] = '\0';
+      drawAccounts(true);
       break;
     case Buttons::ButtonId::Left:
     case Buttons::ButtonId::Star:
@@ -405,6 +485,88 @@ void MenuController::handleGpsViewButtons() {
       break;
   }
 }
+
+#ifdef VIEW_ICONS
+void MenuController::drawIconGallery() {
+  const uint8_t scale = iconViewScale_;
+  uint8_t perLine = (uint8_t)(Display::width / (6u * scale));
+  if (perLine == 0) {
+    return;
+  }
+  if (perLine > 21) {
+    perLine = 21;
+  }
+  const uint8_t perPage = (uint8_t)(perLine * 3u);
+  if (iconGalleryOffset_ >= iconGalleryCharCount) {
+    iconGalleryOffset_ = 0;
+  }
+  static const uint8_t glyphRowY[] = {0, 16, 32};
+  char lines[3][22];
+  uint8_t index = iconGalleryOffset_;
+  for (uint8_t row = 0; row < 3; row++) {
+    uint8_t col = 0;
+    while (col < perLine && index < iconGalleryCharCount) {
+      lines[row][col] = iconGalleryCharAt(index);
+      col++;
+      index++;
+    }
+    lines[row][col] = '\0';
+  }
+  display_.clear();
+  for (uint8_t i = 0; i < 3; i++) {
+    if (lines[i][0] != '\0') {
+      display_.text(0, glyphRowY[i], lines[i], scale);
+    }
+  }
+  if (iconGalleryCharCount > perPage) {
+    display_.text(0, 48, F("1/2 A=*"), 1);
+  } else {
+    display_.text(0, 48, F("1=1x 2=2x *"), 1);
+  }
+  display_.show();
+}
+
+void MenuController::handleIconGalleryButtons() {
+  Buttons::ButtonId id = buttons_.getPressedButton();
+  if (id == Buttons::ButtonId::None) {
+    return;
+  }
+  switch (id) {
+    case Buttons::ButtonId::Digit1:
+      iconViewScale_ = 1;
+      iconGalleryOffset_ = 0;
+      drawIconGallery();
+      break;
+    case Buttons::ButtonId::Up:  // keypad 2
+      iconViewScale_ = 2;
+      iconGalleryOffset_ = 0;
+      drawIconGallery();
+      break;
+    case Buttons::ButtonId::A: {
+      uint8_t perLine = (uint8_t)(Display::width / (6u * iconViewScale_));
+      if (perLine > 21) {
+        perLine = 21;
+      }
+      const uint8_t perPage = (uint8_t)(perLine * 3u);
+      if (perPage == 0) {
+        break;
+      }
+      iconGalleryOffset_ = (uint8_t)(iconGalleryOffset_ + perPage);
+      if (iconGalleryOffset_ >= iconGalleryCharCount) {
+        iconGalleryOffset_ = 0;
+      }
+      drawIconGallery();
+      break;
+    }
+    case Buttons::ButtonId::Left:
+    case Buttons::ButtonId::Star:
+      enterMenu(settingsItems, settingsCount);
+      break;
+    default:
+      break;
+  }
+}
+#endif
 
 void MenuController::handleRtcViewButtons() {
   Buttons::ButtonId id = buttons_.getPressedButton();
@@ -485,7 +647,8 @@ int MenuController::digitFromButton(Buttons::ButtonId id) {
 
 void MenuController::drawSetTime() {
   char line[22];
-  // YYYY-MM-DD HH:MM:SS = 19 chars.
+  // YYYY-MM-DD HH:MM:SS = 19 chars. Digit index 0..13 maps to these columns.
+  static const uint8_t digitColumn[] = {0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18};
   line[0] = setTimeDigits_[0];
   line[1] = setTimeDigits_[1];
   line[2] = setTimeDigits_[2];
@@ -506,7 +669,24 @@ void MenuController::drawSetTime() {
   line[17] = setTimeDigits_[12];
   line[18] = setTimeDigits_[13];
   line[19] = '\0';
-  drawTwoLines(F("UTC #ok *back A<B>"), line);
+
+  char mark[22];
+  for (uint8_t i = 0; i < 19; i++) {
+    mark[i] = ' ';
+  }
+  uint8_t pos = setTimePos_;
+  if (pos > 13) {
+    pos = 13;
+  }
+  mark[digitColumn[pos]] = '^';
+  mark[19] = '\0';
+
+  display_.clear();
+  display_.text(0, 0, line, 1);
+  display_.text(0, 16, mark, 1);
+  display_.text(0, 32, F("UTC A< B>"), 1);
+  display_.text(0, 48, F("#ok *back"), 1);
+  display_.show();
 }
 
 void MenuController::handleSetTimeButtons() {
@@ -598,6 +778,7 @@ void MenuController::enterAction(Action action) {
     case Action::SetTimeManual:
       enterSetTime();
       break;
+#ifdef TOTP_SELF_TEST
     case Action::SelfTest:
       if (Totp::selfTest()) {
         showStatus(F("Self-test PASS"));
@@ -605,6 +786,7 @@ void MenuController::enterAction(Action action) {
         showStatus(F("Self-test FAIL"));
       }
       break;
+#endif
     case Action::EraseAll:
       mode_ = Mode::ConfirmErase;
       drawConfirmErase();
@@ -615,6 +797,11 @@ void MenuController::enterAction(Action action) {
     case Action::PrintRtc:
       enterRtcView();
       break;
+#ifdef VIEW_ICONS
+    case Action::ShowIcons:
+      enterIconGallery();
+      break;
+#endif
     case Action::None:
       break;
   }
@@ -626,7 +813,10 @@ void MenuController::enterAccounts() {
   if (!loadAccount(accountSlot_, 0)) {
     nextAccountSlot(1);
   }
-  drawAccounts();
+  lastAccountsRemaining_ = 0xFFFFFFFFu;
+  lastTotpCounter_ = 0xFFFFFFFFu;
+  lastCodeText_[0] = '\0';
+  drawAccounts(true);
 }
 
 void MenuController::enterAddAccount() {
@@ -646,6 +836,15 @@ void MenuController::enterRtcView() {
   mode_ = Mode::RtcView;
   drawRtcView();
 }
+
+#ifdef VIEW_ICONS
+void MenuController::enterIconGallery() {
+  mode_ = Mode::IconGallery;
+  iconViewScale_ = 1;
+  iconGalleryOffset_ = 0;
+  drawIconGallery();
+}
+#endif
 
 void MenuController::enterSetTime() {
   mode_ = Mode::SetTime;
@@ -783,9 +982,7 @@ void MenuController::seedDefaultAccountIfEmpty() {
   if (!Text::copyFlash(defaultAccountUrl, url, sizeof(url))) {
     return;
   }
-  if (saveScannedAccount(url)) {
-    Serial.println(F("Seeded default account."));
-  }
+  saveScannedAccount(url);
 }
 
 void MenuController::formatCode(uint32_t code, uint32_t digits, char* out, size_t outLen) {

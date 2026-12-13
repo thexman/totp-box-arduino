@@ -65,7 +65,6 @@ class Buttons : public Module {
   bool pressed_[keyCount];
 
   void readKeys(bool* down);
-  static void printButton(ButtonId id);
   static const uint8_t rowPins[rowCount];
   static const uint8_t colPins[colCount];
 };

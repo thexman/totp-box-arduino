@@ -10,7 +10,7 @@
 #include <SoftwareSerial.h>
 
 // Comment out to drop scanner Serial logs and save flash.
-#define SCANNER_DEBUG
+//#define SCANNER_DEBUG
 
 // PRATYAHARA GM865 barcode scanner. This TTL scanner sends already-decoded
 // text over a serial port, so the MCU does not process image data itself.

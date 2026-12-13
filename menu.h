@@ -7,8 +7,16 @@
 #include "memory.h"
 #include "module.h"
 #include "scanner.h"
+#include "totp.h"
 
 #include <stdint.h>
+
+// Settings > View icons. Uncomment on the Uno to include it (uses flash).
+// Host lint enables it automatically because ARDUINO is not defined there.
+//#define VIEW_ICONS
+#if !defined(VIEW_ICONS) && !defined(ARDUINO)
+#define VIEW_ICONS
+#endif
 
 // Button-driven UI: root menu, accounts TOTP view, QR add-account, and settings.
 class MenuController : public Module {
@@ -28,7 +36,10 @@ class MenuController : public Module {
     ConfirmErase,
     GpsView,
     RtcView,
-    SetTime
+    SetTime,
+#ifdef VIEW_ICONS
+    IconGallery
+#endif
   };
 
   enum class Action : uint8_t {
@@ -38,10 +49,15 @@ class MenuController : public Module {
     OpenSettings,
     UpdateClock,
     SetTimeManual,
+#ifdef TOTP_SELF_TEST
     SelfTest,
+#endif
     EraseAll,
     PrintGps,
     PrintRtc,
+#ifdef VIEW_ICONS
+    ShowIcons,
+#endif
   };
 
   struct Item {
@@ -67,17 +83,30 @@ class MenuController : public Module {
   uint32_t statusUntilMs_ = 0;
   char statusText_[24];
   uint32_t lastAccountsDrawMs_ = 0;
+  uint32_t lastAccountsRemaining_ = 0xFFFFFFFFu;
+  uint32_t lastTotpCounter_ = 0xFFFFFFFFu;
+  char lastCodeText_[12];
   uint32_t lastGpsDrawMs_ = 0;
   char setTimeDigits_[15];
   uint8_t setTimePos_ = 0;
+#ifdef VIEW_ICONS
+  uint8_t iconViewScale_ = 1;
+  uint8_t iconGalleryOffset_ = 0;
+
+  static char iconGalleryCharAt(uint8_t index);
+  static const uint8_t iconGalleryCharCount;
+#endif
 
   void drawMenu();
-  void drawAccounts();
+  void drawAccounts(bool force);
   void drawAddAccount();
   void drawConfirmErase();
   void drawGpsView();
   void drawRtcView();
   void drawSetTime();
+#ifdef VIEW_ICONS
+  void drawIconGallery();
+#endif
   // Top and bottom are either RAM strings or __FlashStringHelper* (F / PROGMEM).
   template <typename Top, typename Bottom>
   void drawTwoLines(Top top, Bottom bottom) {
@@ -100,6 +129,9 @@ class MenuController : public Module {
   void handleGpsViewButtons();
   void handleRtcViewButtons();
   void handleSetTimeButtons();
+#ifdef VIEW_ICONS
+  void handleIconGalleryButtons();
+#endif
   void enterAction(Action action);
   void enterMenu(const Item* items, uint8_t count);
   void enterAccounts();
@@ -107,6 +139,9 @@ class MenuController : public Module {
   void enterGpsView();
   void enterRtcView();
   void enterSetTime();
+#ifdef VIEW_ICONS
+  void enterIconGallery();
+#endif
   void leaveToMenu();
   bool applySetTime();
 

@@ -3,6 +3,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// RFC 6238 self-test (vectors in totp.cpp) and Settings > Self test.
+// Uncomment on the Uno to include it (uses flash). Host `make test` / pc_main
+// turn it on automatically because ARDUINO is not defined there.
+//#define TOTP_SELF_TEST
+#if !defined(TOTP_SELF_TEST) && !defined(ARDUINO)
+#define TOTP_SELF_TEST
+#endif
+
 // TOTP (RFC 6238) using HMAC-SHA1, which is what authenticator apps use.
 class Totp {
  public:
@@ -18,9 +26,11 @@ class Totp {
   // generateSha1 is only valid in those cases.
   static bool algorithmIsSha1(const char* algorithm);
 
+#ifdef TOTP_SELF_TEST
   // Checks the SHA-1 vectors in RFC 6238, plus HOTP counter 0 from RFC 4226
   // (the same truncation, at unix time 0). Returns true when every vector matches.
   static bool selfTest();
+#endif
 
   // Decodes a Base32 secret (RFC 4648, the form authenticator apps show).
   // Stops at '=' padding. Returns the number of bytes written, or 0 when the

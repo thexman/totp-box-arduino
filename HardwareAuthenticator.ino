@@ -20,6 +20,10 @@ static Buttons buttons;
 static EepromStore eepromStore;
 static MenuController menu(rtcClock, gps, display, scanner, buttons, eepromStore);
 
+static void pollWhileBusy() {
+  buttons.update();
+}
+
 static Module* const modules[] = {
     &rtcClock,
     &display,
@@ -32,13 +36,12 @@ static const uint8_t moduleCount = sizeof(modules) / sizeof(modules[0]);
 
 void setup() {
   Serial.begin(115200);
-  Serial.println(F("TOTP start"));
 
   for (uint8_t i = 0; i < moduleCount; i++) {
     modules[i]->begin();
   }
+  display.setBusyYield(pollWhileBusy);
 
-  Serial.println(F("TOTP ready"));
 }
 
 void loop() {

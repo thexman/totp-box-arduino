@@ -64,7 +64,7 @@ OLED shows **Label** on the top line and **Description** on the bottom. The keyp
 | 6 / # | enter / run | — | — | yes |
 | 4 / * | back (from Settings) | back to menu | cancel | no |
 
-Root items: Accounts, Add account, Settings. Settings: Update clock, Self test, Erase all, Print GPS data, Print RTC clock.
+Root items: Accounts, Add account, Settings. Settings: Update clock, Set date/time, Self test (if `TOTP_SELF_TEST` in `totp.h`), Erase all, View GPS, View RTC, View icons if `VIEW_ICONS` in `menu.h` (keypad **1** = scale 1, **2** = scale 2, **A** = next page, **\*** back).
 
 Accounts draws the TOTP code (large) and `name` plus remaining seconds. Add account listens on the scanner SoftSerial until an `otpauth://` QR is decoded. Erase all asks for confirmation first.
 

@@ -136,18 +136,30 @@ void Gps::update() {
     }
     if (c == '\n') {
       line_[lineLen_] = '\0';
-      if (lineLen_ > 0) {
+      if (lineLen_ > 0 && line_[0] == '$') {
+        const bool isRmc =
+            lineLen_ >= 6 && line_[3] == 'R' && line_[4] == 'M' && line_[5] == 'C';
 #ifdef GPS_DEBUG
-        // Only log RMC; dumping every NMEA line starves SoftSerial RX.
-        if (lineLen_ >= 6 && line_[3] == 'R' && line_[4] == 'M' && line_[5] == 'C') {
+        if (isRmc) {
           Serial.print(F("gps: "));
           Serial.println(line_);
         }
 #endif
-        for (size_t i = 0; i <= lineLen_ && i < sizeof(lastMessage_); i++) {
-          lastMessage_[i] = line_[i];
+        // Keep a complete checksummed sentence for the OLED. Prefer RMC so
+        // View GPS is not overwritten by GSV/GSA fragments after UART gaps.
+        if (checksumOk(line_) && (isRmc || lastMessage_[0] == '\0')) {
+          size_t n = lineLen_;
+          if (n >= sizeof(lastMessage_)) {
+            n = sizeof(lastMessage_) - 1;
+          }
+          for (size_t i = 0; i < n; i++) {
+            lastMessage_[i] = line_[i];
+          }
+          lastMessage_[n] = '\0';
         }
-        parseRmc(line_);
+        if (isRmc) {
+          parseRmc(line_);
+        }
       }
       lineLen_ = 0;
       continue;

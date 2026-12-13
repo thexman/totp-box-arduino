@@ -57,6 +57,7 @@ uint32_t Totp::generateSha1(const uint8_t* secret, size_t secretLen, uint64_t un
   return binary % modulus;
 }
 
+#ifdef TOTP_SELF_TEST
 static uint64_t readFlashU64(const uint8_t* address) {
   uint64_t value = 0;
   for (uint8_t i = 0; i < 8; i++) {
@@ -114,6 +115,7 @@ bool Totp::selfTest() {
   }
   return true;
 }
+#endif
 
 size_t Totp::base32Decode(const char* text, uint8_t* out, size_t outLen) {
   if (text == 0 || (out == 0 && outLen != 0)) {

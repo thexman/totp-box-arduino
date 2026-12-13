@@ -130,13 +130,11 @@ bool RtcClock::begin() {
   Wire.begin();
   uint8_t control = 0x00;
   if (!writeRegisters(regControl, &control, 1)) {
-    Serial.println(F("RTC not found."));
     return false;
   }
   devicePresent_ = true;
   if (initialUnixTime != 0 && !setUnixTime(initialUnixTime)) {
     devicePresent_ = false;
-    Serial.println(F("RTC not found."));
     return false;
   }
   uint64_t reading = 0;
@@ -144,8 +142,6 @@ bool RtcClock::begin() {
     cachedUnix_ = reading;
     lastReadMillis_ = millis();
     timeIsSet_ = true;
-  } else {
-    Serial.println(F("RTC not set"));
   }
   return true;
 }
