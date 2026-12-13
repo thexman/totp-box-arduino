@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include "date.h"
+#include "flash.h"
 #include "memory.h"
 #include "text.h"
 #include "totp.h"
@@ -8,21 +9,45 @@
 
 #include <Arduino.h>
 
+static const __FlashStringHelper* flashText(const char* text) {
+  return reinterpret_cast<const __FlashStringHelper*>(text);
+}
+
+static const char updateClockLabel[] PROGMEM = "Update clock";
+static const char setRtcFromGpsText[] PROGMEM = "Set RTC from GPS";
+static const char selfTestLabel[] PROGMEM = "Self test";
+static const char rfc6238Text[] PROGMEM = "RFC 6238 vectors";
+static const char eraseAllLabel[] PROGMEM = "Erase all";
+static const char clearAllAccountsText[] PROGMEM = "Clear all accounts";
+static const char printGpsLabel[] PROGMEM = "Print GPS data";
+static const char lastNmeaLineText[] PROGMEM = "Last NMEA line";
+static const char printRtcLabel[] PROGMEM = "Print RTC clock";
+static const char dateAndTimeText[] PROGMEM = "Date and time";
+
 const MenuController::Item MenuController::settingsItems[] = {
-    {"Update clock", "Set RTC from GPS", 0, Action::UpdateClock, 0},
-    {"Self test", "RFC 6238 vectors", 0, Action::SelfTest, 0},
-    {"Erase all", "Clear all accounts", 0, Action::EraseAll, 0},
-    {"Print GPS data", "Last NMEA line", 0, Action::PrintGps, 0},
-    {"Print RTC clock", "Date and time", 0, Action::PrintRtc, 0},
+    {updateClockLabel, setRtcFromGpsText, 0, Action::UpdateClock, 0},
+    {selfTestLabel, rfc6238Text, 0, Action::SelfTest, 0},
+    {eraseAllLabel, clearAllAccountsText, 0, Action::EraseAll, 0},
+    {printGpsLabel, lastNmeaLineText, 0, Action::PrintGps, 0},
+    {printRtcLabel, dateAndTimeText, 0, Action::PrintRtc, 0},
 };
 
 const uint8_t MenuController::settingsCount =
     (uint8_t)(sizeof(MenuController::settingsItems) / sizeof(MenuController::settingsItems[0]));
 
+static const char accountsLabel[] PROGMEM = "Accounts";
+static const char browseTotpCodesText[] PROGMEM = "Browse TOTP codes";
+static const char addAccountLabel[] PROGMEM = "Add account";
+static const char scanOtpauthQrText[] PROGMEM = "Scan otpauth QR";
+static const char settingsLabel[] PROGMEM = "Settings";
+static const char clockAndToolsText[] PROGMEM = "Clock and tools";
+static const char defaultAccountUrl[] PROGMEM =
+    "otpauth://totp/totp@authenticationtest.com?secret=I65VU7K5ZQL7WB4E";
+
 const MenuController::Item MenuController::rootItems[] = {
-    {"Accounts", "Browse TOTP codes", 0, Action::OpenAccounts, 0},
-    {"Add account", "Scan otpauth QR", 0, Action::OpenAddAccount, 0},
-    {"Settings", "Clock and tools", settingsItems, Action::OpenSettings, settingsCount},
+    {accountsLabel, browseTotpCodesText, 0, Action::OpenAccounts, 0},
+    {addAccountLabel, scanOtpauthQrText, 0, Action::OpenAddAccount, 0},
+    {settingsLabel, clockAndToolsText, settingsItems, Action::OpenSettings, settingsCount},
 };
 
 const uint8_t MenuController::rootCount =
@@ -71,10 +96,10 @@ void MenuController::update() {
         Serial.print(F("scan="));
         Serial.println(url);
         if (saveScannedAccount(url)) {
-          showStatus("Saved");
+          showStatus(F("Saved"));
           leaveToMenu();
         } else {
-          showStatus("Scan failed");
+          showStatus(F("Scan failed"));
           drawAddAccount();
         }
         scanner_.clear();
@@ -100,31 +125,20 @@ void MenuController::leaveToMenu() {
   enterMenu(rootItems, rootCount);
 }
 
-void MenuController::drawTwoLines(const char* top, const char* bottom) {
-  display_.clear();
-  if (top != 0) {
-    display_.text(0, 8, top, 1);
-  }
-  if (bottom != 0) {
-    display_.text(0, 40, bottom, 1);
-  }
-  display_.show();
-}
-
 void MenuController::drawMenu() {
   if (menuItems_ == 0 || menuCount_ == 0) {
     return;
   }
   const Item& item = menuItems_[menuIndex_];
   if (isStatusActive()) {
-    drawTwoLines(item.label, statusText_);
+    drawTwoLines(flashText(item.label), statusText_);
   } else {
-    drawTwoLines(item.label, item.description);
+    drawTwoLines(flashText(item.label), flashText(item.description));
   }
   Serial.print(F("menu="));
-  Serial.print(item.label);
+  Serial.print(flashText(item.label));
   Serial.print(F(": "));
-  Serial.println(item.description);
+  Serial.println(flashText(item.description));
 }
 
 void MenuController::drawAccounts() {
@@ -132,21 +146,21 @@ void MenuController::drawAccounts() {
   OtpStoreEntry entry;
   if (!loadAccount(accountSlot_, &entry)) {
     if (!nextAccountSlot(1) && !loadAccount(accountSlot_, &entry)) {
-      drawTwoLines("No accounts", "Add one first");
+      drawTwoLines(F("No accounts"), F("Add one first"));
       return;
     }
   }
 
   if (entry.isHotp()) {
-    drawTwoLines(entry.name, "HOTP unsupported");
+    drawTwoLines(entry.name, F("HOTP unsupported"));
     return;
   }
   if (entry.getAlgorithm() != OtpStoreAlgorithm::Sha1) {
-    drawTwoLines(entry.name, "Need SHA1");
+    drawTwoLines(entry.name, F("Need SHA1"));
     return;
   }
   if (!rtcClock_.isTimeSet()) {
-    drawTwoLines(entry.name, "RTC not set");
+    drawTwoLines(entry.name, F("RTC not set"));
     return;
   }
 
@@ -205,15 +219,25 @@ void MenuController::drawAccounts() {
 }
 
 void MenuController::drawAddAccount() {
-  drawTwoLines("Add account", "Scan QR / Left=back");
+  drawTwoLines(F("Add account"), F("Scan QR / Left=back"));
 }
 
 void MenuController::drawConfirmErase() {
-  drawTwoLines("Erase all?", "Right=yes Left=no");
+  drawTwoLines(F("Erase all?"), F("Right=yes Left=no"));
 }
 
-void MenuController::showStatus(const char* text) {
-  Text::copy(text, statusText_, sizeof(statusText_));
+void MenuController::showStatus(const __FlashStringHelper* text) {
+  const char* flash = reinterpret_cast<const char*>(text);
+  size_t i = 0;
+  while (i + 1 < sizeof(statusText_)) {
+    char c = (char)readFlashByte(flash + i);
+    statusText_[i] = c;
+    if (c == '\0') {
+      break;
+    }
+    i++;
+  }
+  statusText_[sizeof(statusText_) - 1] = '\0';
   statusUntilMs_ = millis() + 2000;
   Serial.println(text);
   if (mode_ == Mode::Menu) {
@@ -312,13 +336,13 @@ void MenuController::handleConfirmButtons() {
   switch (id) {
     case Buttons::ButtonId::Left:
     case Buttons::ButtonId::Star:
-      showStatus("Cancelled");
+      showStatus(F("Cancelled"));
       leaveToMenu();
       break;
     case Buttons::ButtonId::Right:
     case Buttons::ButtonId::Hash:
       eepromStore_.eraseAll();
-      showStatus("Erased");
+      showStatus(F("Erased"));
       leaveToMenu();
       break;
     default:
@@ -339,18 +363,18 @@ void MenuController::enterAction(Action action) {
       break;
     case Action::UpdateClock:
       if (!gps_.isTimeValid()) {
-        showStatus("No GPS fix");
+        showStatus(F("No GPS fix"));
       } else if (!rtcClock_.setUnixTime(gps_.getUnixTime())) {
-        showStatus("RTC write fail");
+        showStatus(F("RTC write fail"));
       } else {
-        showStatus("Clock updated");
+        showStatus(F("Clock updated"));
       }
       break;
     case Action::SelfTest:
       if (Totp::selfTest()) {
-        showStatus("Self-test PASS");
+        showStatus(F("Self-test PASS"));
       } else {
-        showStatus("Self-test FAIL");
+        showStatus(F("Self-test FAIL"));
       }
       break;
     case Action::EraseAll:
@@ -361,18 +385,18 @@ void MenuController::enterAction(Action action) {
       const char* msg = gps_.getLastMessage();
       if (msg[0] == '\0') {
         Serial.println(F("gps: (none)"));
-        showStatus("No GPS data");
+        showStatus(F("No GPS data"));
       } else {
         Serial.print(F("gps: "));
         Serial.println(msg);
-        showStatus("GPS printed");
+        showStatus(F("GPS printed"));
       }
       break;
     }
     case Action::PrintRtc: {
       if (!rtcClock_.isTimeSet()) {
         Serial.println(F("rtc: not set"));
-        showStatus("RTC not set");
+        showStatus(F("RTC not set"));
         break;
       }
       int year = 0;
@@ -413,7 +437,7 @@ void MenuController::enterAction(Action action) {
       Serial.print(F(" unix="));
       printU64(unixTime);
       Serial.println();
-      showStatus("RTC printed");
+      showStatus(F("RTC printed"));
       break;
     }
     case Action::None:
@@ -438,12 +462,11 @@ void MenuController::enterAddAccount() {
 }
 
 bool MenuController::loadAccount(uint8_t slot, OtpStoreEntry* entry) {
-  OtpStoreEntry local;
-  OtpStoreEntry* out = entry != 0 ? entry : &local;
-  if (!eepromStore_.read(slot, out) || !eepromStore_.isOccupied(*out)) {
-    return false;
+  if (entry == 0) {
+    OtpStoreEntry local;
+    return eepromStore_.read(slot, &local) && eepromStore_.isOccupied(local);
   }
-  return true;
+  return eepromStore_.read(slot, entry) && eepromStore_.isOccupied(*entry);
 }
 
 bool MenuController::nextAccountSlot(int delta) {
@@ -468,7 +491,16 @@ bool MenuController::nextAccountSlot(int delta) {
   return loadAccount(accountSlot_, 0);
 }
 
-bool MenuController::saveScannedAccount(const char* url) {
+struct ScannedAccount {
+  uint8_t secret[OtpStoreEntry::secretMax];
+  uint8_t secretLen;
+  char name[OtpStoreEntry::nameMax];
+  char algorithm[8];
+  uint8_t digits;
+  uint8_t period;
+};
+
+static bool parseScannedAccount(const char* url, ScannedAccount* out) {
   OtpAuth parsed;
   if (!OtpAuth::parse(url, &parsed)) {
     return false;
@@ -482,10 +514,36 @@ bool MenuController::saveScannedAccount(const char* url) {
   if (parsed.getDigits() == 0 || parsed.getDigits() > OtpStoreEntry::maxDigits) {
     return false;
   }
-
-  uint8_t secretBytes[OtpStoreEntry::secretMax];
-  size_t secretLen = Totp::base32Decode(parsed.getSecret(), secretBytes, sizeof(secretBytes));
+  size_t secretLen = Totp::base32Decode(parsed.getSecret(), out->secret, sizeof(out->secret));
   if (secretLen == 0 || secretLen > OtpStoreEntry::secretMax) {
+    return false;
+  }
+  if (!Text::copy(parsed.getLabel(), out->name, sizeof(out->name))) {
+    return false;
+  }
+  if (!Text::copy(parsed.getAlgorithm(), out->algorithm, sizeof(out->algorithm))) {
+    return false;
+  }
+  out->secretLen = (uint8_t)secretLen;
+  out->digits = (uint8_t)parsed.getDigits();
+  out->period = (uint8_t)parsed.getPeriod();
+  return true;
+}
+
+static bool hasStoredAccount(EepromStore& store) {
+  OtpStoreEntry entry;
+  uint8_t maxEntries = store.getMaxEntries();
+  for (uint8_t i = 0; i < maxEntries; i++) {
+    if (store.read(i, &entry) && store.isOccupied(entry)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool MenuController::saveScannedAccount(const char* url) {
+  ScannedAccount scanned;
+  if (!parseScannedAccount(url, &scanned)) {
     return false;
   }
 
@@ -496,12 +554,12 @@ bool MenuController::saveScannedAccount(const char* url) {
 
   OtpStoreEntry entry;
   if (!OtpStoreEntryBuilder()
-           .setAlgorithm(algorithmFromName(parsed.getAlgorithm()))
+           .setAlgorithm(algorithmFromName(scanned.algorithm))
            .setHotp(false)
-           .setDigits((uint8_t)parsed.getDigits())
-           .setPeriod((uint8_t)parsed.getPeriod())
-           .setSecret(secretBytes, (uint8_t)secretLen)
-           .setName(parsed.getLabel())
+           .setDigits(scanned.digits)
+           .setPeriod(scanned.period)
+           .setSecret(scanned.secret, scanned.secretLen)
+           .setName(scanned.name)
            .build(&entry)) {
     return false;
   }
@@ -509,14 +567,13 @@ bool MenuController::saveScannedAccount(const char* url) {
 }
 
 void MenuController::seedDefaultAccountIfEmpty() {
-  OtpStoreEntry entry;
-  uint8_t maxEntries = eepromStore_.getMaxEntries();
-  for (uint8_t i = 0; i < maxEntries; i++) {
-    if (eepromStore_.read(i, &entry) && eepromStore_.isOccupied(entry)) {
-      return;
-    }
+  if (hasStoredAccount(eepromStore_)) {
+    return;
   }
-  const char* url = "otpauth://totp/totp@authenticationtest.com?secret=I65VU7K5ZQL7WB4E";
+  char url[80];
+  if (!Text::copyFlash(defaultAccountUrl, url, sizeof(url))) {
+    return;
+  }
   if (saveScannedAccount(url)) {
     Serial.println(F("Seeded default account."));
   }
@@ -570,10 +627,10 @@ OtpStoreAlgorithm MenuController::algorithmFromName(const char* name) {
   while (name[length] != '\0') {
     length++;
   }
-  if (Text::equalsCi(name, length, "sha256")) {
+  if (Text::equalsFlashCi(name, length, PSTR("sha256"))) {
     return OtpStoreAlgorithm::Sha256;
   }
-  if (Text::equalsCi(name, length, "sha512")) {
+  if (Text::equalsFlashCi(name, length, PSTR("sha512"))) {
     return OtpStoreAlgorithm::Sha512;
   }
   return OtpStoreAlgorithm::Sha1;

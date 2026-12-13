@@ -85,14 +85,14 @@ flowchart LR
 
 Leave the GPS `PPS` pin open. The time comes from the RMC sentence, which arrives once a second at 9600 baud.
 
-The scanner is a PRATYAHARA GM865. It is also a serial link, but it sends decoded barcode and QR text instead of images. Connect only its TX pin to the Arduino unless you later need scanner configuration commands.
+The scanner is a PRATYAHARA GM865. It is a TTL UART link: the module sends decoded text on TX, and the Arduino can send setup commands on RX. Default baud is 9600 8N1. Do not plug the module's USB into a PC while using the TTL pins — USB-HID mode steals the scan payload even when UART config ACKs still work.
 
 ```text
 Arduino                         GM865 scanner
 5V         ------------------   VCC
 GND        ------------------   GND
 D6         <-----------------   TX
-D5         not connected        RX
+D5         ----------------->   RX
 ```
 
 ```mermaid
@@ -101,15 +101,18 @@ flowchart LR
     svcc[5V]
     sgnd[GND]
     srx[D6]
+    stx[D5]
   end
   subgraph scanner [GM865]
     scvcc[VCC]
     scgnd[GND]
     sctx[TX]
+    scrx[RX]
   end
   svcc --- scvcc
   sgnd --- scgnd
   sctx --- srx
+  stx --- scrx
 ```
 
 The keypad is a 4x4 matrix, the same module as the common membrane keypad: pins 1–4 are rows and pins 5–8 are columns. It has no power or ground wire. The sketch pulls the rows up and drives one column low at a time. Do not use the tutorial's D2–D9 wiring: D3/D4 are the GPS link and D5/D6 are the scanner.

@@ -1,5 +1,6 @@
 #include "display.h"
 
+#include "flash.h"
 #include "text.h"
 
 #include <Arduino.h>
@@ -32,7 +33,7 @@ static const uint8_t font[] PROGMEM = {
 
 // SH1106 bring-up. 0xAD, 0x8B turns on the panel charge pump. That pair is
 // specific to this controller; an SSD1306 uses a different command.
-static const uint8_t initCommands[] = {
+static const uint8_t initCommands[] PROGMEM = {
     0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0xAD, 0x8B, 0xA1,
     0xC8, 0xDA, 0x12, 0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF,
 };
@@ -49,7 +50,8 @@ bool Display::writeI2c(uint8_t control, const uint8_t* data, size_t length) {
     for (size_t i = 0; i < chunk; i++) {
       Wire.write(data[offset + i]);
     }
-    if (Wire.endTransmission() != 0) {
+    lastStatus_ = Wire.endTransmission();
+    if (lastStatus_ != 0) {
       return false;
     }
     offset += chunk;
@@ -65,24 +67,56 @@ uint8_t Display::glyphColumn(char c, uint8_t column) const {
   return pgm_read_byte(&font[index]);
 }
 
-bool Display::begin() {
-  started_ = false;
-  deviceAddress_ = address;
-  Wire.begin();
+bool Display::startAt(uint8_t addr) {
+  deviceAddress_ = addr;
   for (size_t i = 0; i < sizeof(initCommands); i++) {
-    if (!writeI2c(commandControl, &initCommands[i], 1)) {
-      Serial.println(F("OLED not found."));
+    uint8_t command = pgm_read_byte(&initCommands[i]);
+    if (!writeI2c(commandControl, &command, 1)) {
+      started_ = false;
       return false;
+    }
+    // The charge pump and the display-on command need a moment before RAM writes.
+    if (command == 0x8B || command == 0xAF) {
+      delay(100);
     }
   }
   started_ = true;
   clear();
   if (!show()) {
     started_ = false;
-    Serial.println(F("OLED not found."));
     return false;
   }
   return true;
+}
+
+void Display::printBus() {
+  Serial.print(F("i2c:"));
+  bool any = false;
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      any = true;
+      Serial.print(F(" 0x"));
+      Serial.print(addr, HEX);
+    }
+  }
+  if (!any) {
+    Serial.print(F(" none"));
+  }
+  Serial.println();
+}
+
+bool Display::begin() {
+  started_ = false;
+  Wire.begin();
+  // The panel can miss the first transaction if it is still leaving reset.
+  delay(100);
+  printBus();
+  if (startAt(address) || startAt(alternateAddress)) {
+    return true;
+  }
+  Serial.println(F("OLED missing"));
+  return false;
 }
 
 void Display::update() {}
@@ -91,49 +125,83 @@ void Display::clear() {
   if (!started_) {
     return;
   }
-  for (size_t i = 0; i < sizeof(frame_); i++) {
-    frame_[i] = 0;
-  }
+  lineCount_ = 0;
 }
 
-void Display::pixel(uint8_t x, uint8_t y, bool on) {
-  if (!started_ || x >= width || y >= height) {
-    return;
+bool Display::beginLine(uint8_t x, uint8_t y, uint8_t scale) {
+  if (!started_ || scale == 0 || lineCount_ >= maxLines) {
+    return false;
   }
-  size_t index = ((size_t)(y / 8) * width) + x;
-  uint8_t mask = (uint8_t)(1u << (y & 7));
-  if (on) {
-    frame_[index] |= mask;
-  } else {
-    frame_[index] &= (uint8_t)~mask;
-  }
+  lines_[lineCount_].x = x;
+  lines_[lineCount_].y = y;
+  lines_[lineCount_].scale = scale;
+  lines_[lineCount_].text[0] = '\0';
+  return true;
 }
 
 void Display::text(uint8_t x, uint8_t y, const char* text, uint8_t scale) {
-  if (!started_ || text == 0 || scale == 0) {
+  if (text == 0 || !beginLine(x, y, scale)) {
     return;
   }
-  uint16_t cursor = x;
-  for (size_t i = 0; text[i] != '\0'; i++) {
-    char c = Text::upperAscii(text[i]);
-    for (uint8_t column = 0; column < 5; column++) {
-      uint8_t bits = glyphColumn(c, column);
-      for (uint8_t row = 0; row < 7; row++) {
-        if ((bits & (uint8_t)(1u << row)) == 0) {
-          continue;
-        }
-        for (uint8_t sx = 0; sx < scale; sx++) {
-          for (uint8_t sy = 0; sy < scale; sy++) {
-            uint16_t px = cursor + (uint16_t)column * scale + sx;
-            uint16_t py = (uint16_t)y + (uint16_t)row * scale + sy;
-            if (px < width && py < height) {
-              pixel((uint8_t)px, (uint8_t)py, true);
+  size_t i = 0;
+  while (text[i] != '\0' && i + 1 < lineChars) {
+    lines_[lineCount_].text[i] = text[i];
+    i++;
+  }
+  lines_[lineCount_].text[i] = '\0';
+  lineCount_++;
+}
+
+void Display::text(uint8_t x, uint8_t y, const __FlashStringHelper* text, uint8_t scale) {
+  if (text == 0 || !beginLine(x, y, scale)) {
+    return;
+  }
+  const char* flashText = reinterpret_cast<const char*>(text);
+  size_t i = 0;
+  while (i + 1 < lineChars) {
+    char c = (char)readFlashByte(flashText + i);
+    lines_[lineCount_].text[i] = c;
+    if (c == '\0') {
+      break;
+    }
+    i++;
+  }
+  lines_[lineCount_].text[lineChars - 1] = '\0';
+  lineCount_++;
+}
+
+void Display::paintSlice(uint8_t page, uint8_t x0, uint8_t count, uint8_t* out) const {
+  for (uint8_t i = 0; i < count; i++) {
+    out[i] = 0;
+  }
+  uint8_t pageTop = (uint8_t)(page * 8);
+  uint8_t x1 = (uint8_t)(x0 + count);
+  for (uint8_t line = 0; line < lineCount_; line++) {
+    const TextLine& item = lines_[line];
+    uint16_t cursor = item.x;
+    for (size_t i = 0; item.text[i] != '\0'; i++) {
+      char c = Text::upperAscii(item.text[i]);
+      for (uint8_t column = 0; column < 5; column++) {
+        uint8_t bits = glyphColumn(c, column);
+        for (uint8_t row = 0; row < 7; row++) {
+          if ((bits & (uint8_t)(1u << row)) == 0) {
+            continue;
+          }
+          for (uint8_t sx = 0; sx < item.scale; sx++) {
+            for (uint8_t sy = 0; sy < item.scale; sy++) {
+              uint16_t px = cursor + (uint16_t)column * item.scale + sx;
+              uint16_t py = (uint16_t)item.y + (uint16_t)row * item.scale + sy;
+              if (px < x0 || px >= x1 || py >= height || py < pageTop ||
+                  py >= (uint16_t)pageTop + 8) {
+                continue;
+              }
+              out[(uint8_t)(px - x0)] |= (uint8_t)(1u << (py & 7));
             }
           }
         }
       }
+      cursor = (uint16_t)(cursor + (uint16_t)6 * item.scale);
     }
-    cursor = (uint16_t)(cursor + (uint16_t)6 * scale);
   }
 }
 
@@ -149,9 +217,12 @@ bool Display::show() {
     if (!writeI2c(commandControl, setup, sizeof(setup))) {
       return false;
     }
-    const uint8_t* pageBytes = frame_ + (size_t)page * width;
-    if (!writeI2c(dataControl, pageBytes, width)) {
-      return false;
+    for (uint8_t x = 0; x < width; x = (uint8_t)(x + i2cChunk)) {
+      uint8_t chunk[i2cChunk];
+      paintSlice(page, x, i2cChunk, chunk);
+      if (!writeI2c(dataControl, chunk, i2cChunk)) {
+        return false;
+      }
     }
   }
   return true;

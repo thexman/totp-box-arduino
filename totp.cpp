@@ -1,5 +1,6 @@
 #include "totp.h"
 
+#include "flash.h"
 #include "sha1.h"
 #include "text.h"
 
@@ -56,33 +57,59 @@ uint32_t Totp::generateSha1(const uint8_t* secret, size_t secretLen, uint64_t un
   return binary % modulus;
 }
 
+static uint64_t readFlashU64(const uint8_t* address) {
+  uint64_t value = 0;
+  for (uint8_t i = 0; i < 8; i++) {
+    value |= (uint64_t)readFlashByte(reinterpret_cast<const char*>(address + i)) << (8 * i);
+  }
+  return value;
+}
+
+static uint32_t readFlashU32(const uint8_t* address) {
+  uint32_t value = 0;
+  for (uint8_t i = 0; i < 4; i++) {
+    value |= (uint32_t)readFlashByte(reinterpret_cast<const char*>(address + i)) << (8 * i);
+  }
+  return value;
+}
+
 bool Totp::selfTest() {
   // ASCII "12345678901234567890" — the shared SHA-1 seed from RFC 6238.
-  static const uint8_t secret[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
-                                   '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'};
-
-  struct Rfc6238Vector {
-    uint64_t unixTime;
-    uint32_t code;
+  static const uint8_t secret[] PROGMEM = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
+                                           '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'};
+  // Little-endian so the same bytes work on AVR flash and on the PC.
+  static const uint8_t unixTimes[][8] PROGMEM = {
+      {0x3B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+      {0xC5, 0x35, 0x3A, 0x42, 0x00, 0x00, 0x00, 0x00},
+      {0xC7, 0x35, 0x3A, 0x42, 0x00, 0x00, 0x00, 0x00},
+      {0xD2, 0x02, 0x96, 0x49, 0x00, 0x00, 0x00, 0x00},
+      {0x00, 0x94, 0x35, 0x77, 0x00, 0x00, 0x00, 0x00},
+      {0x00, 0xC8, 0x17, 0xA8, 0x04, 0x00, 0x00, 0x00},
   };
-  static const Rfc6238Vector rfc6238[] = {
-      {UINT64_C(59), UINT32_C(94287082)},
-      {UINT64_C(1111111109), UINT32_C(7081804)},
-      {UINT64_C(1111111111), UINT32_C(14050471)},
-      {UINT64_C(1234567890), UINT32_C(89005924)},
-      {UINT64_C(2000000000), UINT32_C(69279037)},
-      {UINT64_C(20000000000), UINT32_C(65353130)},
+  static const uint8_t codes[][4] PROGMEM = {
+      {0xEA, 0xB4, 0x9E, 0x05},
+      {0x4C, 0x0F, 0x6C, 0x00},
+      {0xA7, 0x64, 0xD6, 0x00},
+      {0x64, 0x1F, 0x4E, 0x05},
+      {0x3D, 0x1D, 0x21, 0x04},
+      {0xAA, 0x35, 0xE5, 0x03},
   };
 
-  for (size_t i = 0; i < sizeof(rfc6238) / sizeof(rfc6238[0]); i++) {
-    uint32_t code = generateSha1(secret, sizeof(secret), rfc6238[i].unixTime, 30, 8);
-    if (code != rfc6238[i].code) {
+  uint8_t key[sizeof(secret)];
+  for (size_t i = 0; i < sizeof(secret); i++) {
+    key[i] = (uint8_t)readFlashByte(reinterpret_cast<const char*>(&secret[i]));
+  }
+
+  for (size_t i = 0; i < sizeof(unixTimes) / sizeof(unixTimes[0]); i++) {
+    uint64_t unixTime = readFlashU64(unixTimes[i]);
+    uint32_t expected = readFlashU32(codes[i]);
+    if (generateSha1(key, sizeof(key), unixTime, 30, 8) != expected) {
       return false;
     }
   }
 
   // RFC 4226 appendix D: HOTP(secret, 0) = 755224. That counter is TOTP at t = 0.
-  if (generateSha1(secret, sizeof(secret), 0, 30, 6) != UINT32_C(755224)) {
+  if (generateSha1(key, sizeof(key), 0, 30, 6) != UINT32_C(755224)) {
     return false;
   }
   return true;

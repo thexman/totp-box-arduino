@@ -1,5 +1,7 @@
 #include "text.h"
 
+#include "flash.h"
+
 bool Text::inRange(char c, char lowerBound, char upperBound) {
   return c >= lowerBound && c <= upperBound;
 }
@@ -27,6 +29,40 @@ bool Text::equalsCi(const char* text, size_t length, const char* literal) {
     i++;
   }
   return i == length;
+}
+
+bool Text::equalsFlashCi(const char* text, size_t length, const char* literal) {
+  if (text == 0 || literal == 0) {
+    return false;
+  }
+  size_t i = 0;
+  while (true) {
+    char expected = (char)readFlashByte(literal + i);
+    if (expected == '\0') {
+      return i == length;
+    }
+    if (i >= length || lowerAscii(text[i]) != expected) {
+      return false;
+    }
+    i++;
+  }
+}
+
+bool Text::copyFlash(const char* literal, char* dest, size_t destLen) {
+  if (literal == 0 || dest == 0 || destLen == 0) {
+    return false;
+  }
+  size_t i = 0;
+  while (i + 1 < destLen) {
+    char c = (char)readFlashByte(literal + i);
+    dest[i] = c;
+    if (c == '\0') {
+      return true;
+    }
+    i++;
+  }
+  dest[destLen - 1] = '\0';
+  return false;
 }
 
 int Text::hexValue(char c) {

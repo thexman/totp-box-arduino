@@ -72,7 +72,7 @@ Accounts draws the TOTP code (large) and `name` plus remaining seconds. Add acco
 
 The RUIZHI RTC module (DS3231, I2C address `0x68`) shares SDA and SCL with the OLED. Prefer **Settings > Update clock** once GPS has a fix. You can still set `initialUnixTime` in `clock.cpp` for a one-shot write.
 
-The GY-NEO6MV2 GPS TX pin connects to Arduino pin 4. The GM865 scanner TX pin connects to pin 6. The 4x4 keypad uses pins 7–12 and A0/A1 (rows on 7–10, columns on 11, 12, A0, A1). Those pins avoid the GPS and scanner serial links.
+The GY-NEO6MV2 GPS TX pin connects to Arduino pin 4. The GM865 scanner TX pin connects to pin 6 and its RX pin to pin 5. The 4x4 keypad uses pins 7–12 and A0/A1 (rows on 7–10, columns on 11, 12, A0, A1). Those pins avoid the GPS and scanner serial links.
 
 Credentials use the microcontroller EEPROM (`OtpStoreEntry` / `EepromStore`). The I2C EEPROM on the RTC board at `0x57` is still unused.
 

@@ -32,13 +32,13 @@ static const uint8_t moduleCount = sizeof(modules) / sizeof(modules[0]);
 
 void setup() {
   Serial.begin(115200);
-  Serial.println(F("Starting Hardware TOTP authenticator"));
+  Serial.println(F("TOTP start"));
 
   for (uint8_t i = 0; i < moduleCount; i++) {
     modules[i]->begin();
   }
 
-  Serial.println(F("Hardware TOTP authenticator started"));
+  Serial.println(F("TOTP ready"));
 }
 
 void loop() {

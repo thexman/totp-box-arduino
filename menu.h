@@ -63,8 +63,19 @@ class MenuController : public Module {
   void drawAccounts();
   void drawAddAccount();
   void drawConfirmErase();
-  void drawTwoLines(const char* top, const char* bottom);
-  void showStatus(const char* text);
+  // Top and bottom are either RAM strings or __FlashStringHelper* (F / PROGMEM).
+  template <typename Top, typename Bottom>
+  void drawTwoLines(Top top, Bottom bottom) {
+    display_.clear();
+    if (top != 0) {
+      display_.text(0, 8, top, 1);
+    }
+    if (bottom != 0) {
+      display_.text(0, 40, bottom, 1);
+    }
+    display_.show();
+  }
+  void showStatus(const __FlashStringHelper* text);
   bool isStatusActive() const;
 
   void handleMenuButtons();

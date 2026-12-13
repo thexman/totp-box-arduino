@@ -145,7 +145,7 @@ bool RtcClock::begin() {
     lastReadMillis_ = millis();
     timeIsSet_ = true;
   } else {
-    Serial.println(F("RTC time is not set. Use Settings > Update clock."));
+    Serial.println(F("RTC not set"));
   }
   return true;
 }

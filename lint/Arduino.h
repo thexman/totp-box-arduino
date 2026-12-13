@@ -22,6 +22,8 @@ inline uint32_t millis() {
   return 0;
 }
 
+inline void delay(uint32_t) {}
+
 #ifndef INPUT
 #define INPUT 0
 #endif
@@ -37,6 +39,9 @@ inline uint32_t millis() {
 #ifndef HIGH
 #define HIGH 1
 #endif
+#ifndef HEX
+#define HEX 16
+#endif
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 inline void pinMode(uint8_t, uint8_t) {}
@@ -51,8 +56,12 @@ struct HardwareSerial {  // NOLINT(readability-identifier-naming)
   void begin(unsigned long) {}
   template <typename T>
   void print(T) {}
+  template <typename T, typename U>
+  void print(T, U) {}
   template <typename T>
   void println(T) {}
+  template <typename T, typename U>
+  void println(T, U) {}
   void println() {}
 };
 

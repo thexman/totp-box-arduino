@@ -66,7 +66,9 @@ void Gps::parseRmc(const char* text) {
     return;
   }
   if (!checksumOk(text)) {
-    Serial.println(F("gps: RMC checksum bad"));
+#ifdef GPS_DEBUG
+    Serial.println(F("gps: bad checksum"));
+#endif
     return;
   }
   size_t timeLen = 0;
@@ -78,7 +80,9 @@ void Gps::parseRmc(const char* text) {
   if (timeField == 0 || statusField == 0 || dateField == 0 || statusLen != 1 ||
       statusField[0] != 'A') {
     timeValid_ = false;
-    Serial.println(F("gps: RMC void / no fix"));
+#ifdef GPS_DEBUG
+    Serial.println(F("gps: no fix"));
+#endif
     return;
   }
   int hour = 0;
@@ -91,19 +95,25 @@ void Gps::parseRmc(const char* text) {
       !readFixed(timeField, timeLen, 4, &second) || !readFixed(dateField, dateLen, 0, &day) ||
       !readFixed(dateField, dateLen, 2, &month) || !readFixed(dateField, dateLen, 4, &year)) {
     timeValid_ = false;
-    Serial.println(F("gps: RMC time/date parse failed"));
+#ifdef GPS_DEBUG
+    Serial.println(F("gps: parse fail"));
+#endif
     return;
   }
   uint64_t reading = 0;
   if (!DateTime::unixFromParts(2000 + year, month, day, hour, minute, second, &reading)) {
     timeValid_ = false;
-    Serial.println(F("gps: RMC unix convert failed"));
+#ifdef GPS_DEBUG
+    Serial.println(F("gps: unix fail"));
+#endif
     return;
   }
   unixTime_ = reading;
   timeValid_ = true;
-  Serial.print(F("gps: RMC fix unix="));
+#ifdef GPS_DEBUG
+  Serial.print(F("gps: fix "));
   Serial.println((unsigned long)reading);
+#endif
 }
 
 bool Gps::begin() {
@@ -112,6 +122,9 @@ bool Gps::begin() {
 }
 
 void Gps::update() {
+  if (!gpsPort.isListening()) {
+    return;
+  }
   while (gpsPort.available() > 0) {
     int raw = gpsPort.read();
     if (raw < 0) {
@@ -124,8 +137,13 @@ void Gps::update() {
     if (c == '\n') {
       line_[lineLen_] = '\0';
       if (lineLen_ > 0) {
-        Serial.print(F("gps: "));
-        Serial.println(line_);
+#ifdef GPS_DEBUG
+        // Only log RMC; dumping every NMEA line starves SoftSerial RX.
+        if (lineLen_ >= 6 && line_[3] == 'R' && line_[4] == 'M' && line_[5] == 'C') {
+          Serial.print(F("gps: "));
+          Serial.println(line_);
+        }
+#endif
         for (size_t i = 0; i <= lineLen_ && i < sizeof(lastMessage_); i++) {
           lastMessage_[i] = line_[i];
         }
@@ -135,7 +153,9 @@ void Gps::update() {
       continue;
     }
     if (lineLen_ + 1 >= sizeof(line_)) {
-      Serial.println(F("gps: line too long, dropped"));
+#ifdef GPS_DEBUG
+      Serial.println(F("gps: line drop"));
+#endif
       lineLen_ = 0;
       continue;
     }

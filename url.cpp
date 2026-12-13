@@ -1,5 +1,6 @@
 #include "url.h"
 
+#include "flash.h"
 #include "text.h"
 
 struct QueryValue {
@@ -54,14 +55,14 @@ static bool isBase32Char(char c) {
 }
 
 static const char* canonicalAlgorithm(const char* text, size_t length) {
-  if (Text::equalsCi(text, length, "sha1")) {
-    return "SHA1";
+  if (Text::equalsFlashCi(text, length, PSTR("sha1"))) {
+    return PSTR("SHA1");
   }
-  if (Text::equalsCi(text, length, "sha256")) {
-    return "SHA256";
+  if (Text::equalsFlashCi(text, length, PSTR("sha256"))) {
+    return PSTR("SHA256");
   }
-  if (Text::equalsCi(text, length, "sha512")) {
-    return "SHA512";
+  if (Text::equalsFlashCi(text, length, PSTR("sha512"))) {
+    return PSTR("SHA512");
   }
   return 0;
 }
@@ -106,17 +107,17 @@ static bool parseUrlParams(const char* query, size_t queryLen, QueryValue* secre
 
     bool known = true;
     bool accepted = true;
-    if (Text::equalsCi(key, keyLen, "secret")) {
+    if (Text::equalsFlashCi(key, keyLen, PSTR("secret"))) {
       accepted = takeParam(secret, value, valueLen);
-    } else if (Text::equalsCi(key, keyLen, "issuer")) {
+    } else if (Text::equalsFlashCi(key, keyLen, PSTR("issuer"))) {
       accepted = takeParam(issuer, value, valueLen);
-    } else if (Text::equalsCi(key, keyLen, "algorithm")) {
+    } else if (Text::equalsFlashCi(key, keyLen, PSTR("algorithm"))) {
       accepted = takeParam(algorithm, value, valueLen);
-    } else if (Text::equalsCi(key, keyLen, "digits")) {
+    } else if (Text::equalsFlashCi(key, keyLen, PSTR("digits"))) {
       accepted = takeParam(digits, value, valueLen);
-    } else if (Text::equalsCi(key, keyLen, "period")) {
+    } else if (Text::equalsFlashCi(key, keyLen, PSTR("period"))) {
       accepted = takeParam(period, value, valueLen);
-    } else if (Text::equalsCi(key, keyLen, "counter")) {
+    } else if (Text::equalsFlashCi(key, keyLen, PSTR("counter"))) {
       accepted = takeParam(counter, value, valueLen);
     } else {
       known = false;
@@ -137,7 +138,7 @@ struct OtpauthSpans {
 };
 
 static bool splitOtpauthUrl(const char* url, OtpauthSpans* spans) {
-  if (!Text::equalsCi(url, 10, "otpauth://")) {
+  if (!Text::equalsFlashCi(url, 10, PSTR("otpauth://"))) {
     return false;
   }
 
@@ -148,8 +149,8 @@ static bool splitOtpauthUrl(const char* url, OtpauthSpans* spans) {
   if (*i != '/') {
     return false;
   }
-  bool totp = Text::equalsCi(typeStart, typeLen, "totp");
-  bool hotp = Text::equalsCi(typeStart, typeLen, "hotp");
+  bool totp = Text::equalsFlashCi(typeStart, typeLen, PSTR("totp"));
+  bool hotp = Text::equalsFlashCi(typeStart, typeLen, PSTR("hotp"));
   if (!totp && !hotp) {
     return false;
   }
@@ -256,14 +257,14 @@ static bool copyUrlIssuer(const QueryValue* issuer, const LabelPrefix* prefix, c
 }
 
 static bool copyUrlAlgorithm(const QueryValue* algorithm, char* dest, size_t destLen) {
-  const char* algorithmText = "SHA1";
+  const char* algorithmText = PSTR("SHA1");
   if (algorithm->present) {
     algorithmText = canonicalAlgorithm(algorithm->data, algorithm->length);
     if (algorithmText == 0) {
       return false;
     }
   }
-  return Text::copy(algorithmText, dest, destLen);
+  return Text::copyFlash(algorithmText, dest, destLen);
 }
 
 OtpAuth::OtpAuth() {
