@@ -56,11 +56,11 @@ flowchart LR
 
 Leave the RTC `SQW` and `32K` pins open. The coin cell stays in the module.
 
-The GPS module is a GY-NEO6MV2 (u-blox NEO-6M). It is a serial link, not part of the I2C bus. Its VCC pin accepts 3.3–5 V. Connect only its TX pin to the Arduino. The module RX pin is 3.3 V, so leave it open.
+The GPS module is an ATGM336H (GPS and BeiDou). It is a serial link, not part of the I2C bus. The chip is 3.3 V; use the supply marked on the breakout (many boards have a regulator and accept 5 V). Connect only its TX pin to the Arduino. The module RX pin is 3.3 V, so leave it open.
 
 ```text
-Arduino                         GY-NEO6MV2
-5V or 3V3  ------------------   VCC
+Arduino                         ATGM336H
+VCC (see board)  -------------  VCC
 GND        ------------------   GND
 D4         <-----------------   TX
 D3         not connected        RX
@@ -69,11 +69,11 @@ D3         not connected        RX
 ```mermaid
 flowchart LR
   subgraph board [Arduino]
-    gvcc[5V or 3V3]
+    gvcc[VCC]
     ggnd[GND]
     rxpin[D4]
   end
-  subgraph gpsmod [GY-NEO6MV2 NEO-6M]
+  subgraph gpsmod [ATGM336H GPS+BeiDou]
     gpsvcc[VCC]
     gpsgnd[GND]
     gpstx[TX]
@@ -83,7 +83,7 @@ flowchart LR
   gpstx --- rxpin
 ```
 
-Leave the GPS `PPS` pin open. The time comes from the RMC sentence, which arrives once a second at 9600 baud.
+Leave the GPS `PPS` pin open. The time comes from the RMC sentence (typically `$GNRMC`), which arrives once a second at 9600 baud.
 
 The scanner is a PRATYAHARA GM865. It is a TTL UART link: the module sends decoded text on TX, and the Arduino can send setup commands on RX. Default baud is 9600 8N1. Do not plug the module's USB into a PC while using the TTL pins — USB-HID mode steals the scan payload even when UART config ACKs still work.
 

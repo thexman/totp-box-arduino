@@ -10,9 +10,9 @@
 // Comment out to drop GPS Serial logs and save flash.
 //#define GPS_DEBUG
 
-// GY-NEO6MV2 / GY-GPS6MV2, u-blox NEO-6M. The module transmits NMEA at 9600
-// baud. Connect the module TX pin to rxPin. Leave the module RX pin
-// unconnected: that pin is 3.3 V and the Arduino TX pin is 5 V.
+// ATGM336H GPS+BeiDou. The module transmits NMEA at 9600 baud (often $GNRMC).
+// Connect the module TX pin to rxPin. Leave the module RX pin unconnected:
+// that pin is 3.3 V and the Arduino TX pin is 5 V.
 // txPin is reserved by the serial port and is not wired.
 class Gps : public Module {
  public:
