@@ -85,6 +85,7 @@ make            # build the PC program into build/totp
 make run        # print a new code every 30 seconds, Ctrl+C to stop
 make once       # print the current code and exit
 make once URL='otpauth://...'
+make verify SECRET=... CODE=... DIGITS=6
 make test       # SHA-1, HMAC, RFC vectors, and URL parsing
 make lint       # fail if a name breaks the style
 ```

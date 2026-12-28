@@ -9,7 +9,7 @@ PC_SOURCES := pc/pc_main.cpp sha1.cpp text.cpp date.cpp totp.cpp url.cpp
 TEST_SOURCES := test/totp_test.cpp sha1.cpp text.cpp date.cpp totp.cpp url.cpp
 HEADERS := sha1.h text.h date.h totp.h url.h clock.h
 
-.PHONY: all test lint run once clean
+.PHONY: all test lint run once verify clean
 
 all: $(BUILD)/totp
 
@@ -33,6 +33,12 @@ run: $(BUILD)/totp
 
 once: $(BUILD)/totp
 	$(BUILD)/totp --once $(if $(URL),"$(URL)")
+
+verify:
+	@test -n "$(SECRET)" || { echo "SECRET is required" >&2; exit 1; }
+	@test -n "$(CODE)" || { echo "CODE is required" >&2; exit 1; }
+	python3 -m pip install -r pc/requirements.txt --trusted-host pypi.org --trusted-host files.pythonhosted.org
+	python3 pc/verify_totp.py "$(SECRET)" "$(CODE)" --digits $(if $(DIGITS),$(DIGITS),6)
 
 lint: $(BUILD)/HardwareAuthenticator.cpp
 	@command -v clang-tidy >/dev/null 2>&1 || { echo "clang-tidy is required for make lint" >&2; exit 1; }
